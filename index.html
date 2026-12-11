@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<base target="_top">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="蘭苗庫存">
+<script>window.API_URL = "https://script.google.com/macros/s/AKfycbztRQSLTrIB80W7Fv0RdWvg8dfyAWsRg0GET_v58P4hyaaiwAL55vC1KXZCtXFA7WyR6A/exec";</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蘭苗庫存管理</title>
+<style>
+  :root { --g: #2f6b3a; --g2: #e8f1e9; --line: #d7ddd8; --red: #c0392b; --gray: #7a807b; --bg: #f6f7f5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-size: 18px; color: #1d221e; background: var(--bg); }
+  header { background: var(--g); color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 21px; margin: 0; flex: 1; }
+  header button { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 10px; padding: 8px 14px; font-size: 17px; }
+  main { max-width: 1560px; margin: 0 auto; padding: 16px 24px; }
+  #zoomBox { display: flex; gap: 6px; align-items: center; }
+  #zoomBox button { padding: 6px 10px; font-size: 15px; }
+  #zoomBox span { font-size: 14px; opacity: .85; min-width: 3.2em; text-align: center; }
+  @media (max-width: 700px) { #zoomBox { display: none; } }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .tile { background: #fff; border: 2px solid var(--line); border-radius: 18px; padding: 22px 18px; font-size: 24px; font-weight: 700; text-align: left; display: flex; gap: 14px; align-items: center; cursor: pointer; min-height: 96px; }
+  .tile:hover { border-color: var(--g); }
+  .tile .ic { font-size: 38px; }
+  .tile small { display: block; font-size: 15px; font-weight: 400; color: var(--gray); margin-top: 4px; }
+  .tile.main { background: var(--g); color: #fff; border-color: var(--g); }
+  .tile.main small { color: #d8eadb; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  h2 { font-size: 23px; margin: 4px 0 14px; }
+  h3 { font-size: 19px; margin: 0 0 10px; }
+  label { display: block; font-size: 15px; color: var(--gray); margin: 10px 0 4px; }
+  input, select, textarea { font-size: 19px; padding: 11px 12px; border: 1.5px solid #c5ccc6; border-radius: 10px; width: 100%; background: #fff; font-family: inherit; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--g); box-shadow: 0 0 0 3px #cfe3d2; }
+  .row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .btn { font-size: 19px; padding: 13px 20px; border-radius: 12px; border: 1.5px solid var(--g); background: #fff; color: var(--g); font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn.pri { background: var(--g); color: #fff; }
+  .btn.big { width: 100%; padding: 18px; font-size: 22px; }
+  .btn.red { border-color: var(--red); color: var(--red); }
+  .btn.small { font-size: 16px; padding: 8px 12px; }
+  .btn:disabled { opacity: .5; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+  .hint { color: var(--gray); font-size: 15px; }
+  .warn { color: var(--red); font-weight: 700; }
+  .ok { color: var(--g); font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .chip { padding: 8px 14px; border-radius: 99px; border: 1.5px solid #c5ccc6; background: #fff; font-size: 16px; cursor: pointer; }
+  .chip.on { background: var(--g); border-color: var(--g); color: #fff; }
+  table.list { width: 100%; border-collapse: collapse; background: #fff; font-size: 16px; }
+  table.list th { background: var(--g2); text-align: left; padding: 9px 8px; font-size: 15px; white-space: nowrap; }
+  table.list td { padding: 10px 8px; border-bottom: 1px solid #eceeea; white-space: nowrap; }
+  table.list tr.click { cursor: pointer; }
+  table.list tr.click:hover td { background: #f3f8f3; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 99px; background: #eceeea; color: #555; margin-left: 4px; }
+  .tag.s { background: #fdf1d8; } .tag.m { background: #dff0e2; } .tag.l { background: #dde9f7; } .tag.x { background: #f8dcd8; color: var(--red); }
+  .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .sum div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .sum b { display: block; font-size: 24px; }
+  .line { border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fcfdfc; }
+  .pick { width: 100%; text-align: left; font-size: 19px; padding: 14px; border-radius: 10px; border: 2px dashed #9fb3a3; background: #fff; cursor: pointer; font-family: inherit; }
+  .pick.done { border-style: solid; border-color: var(--g); background: var(--g2); }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; z-index: 20; padding: 20px 10px; }
+  .modal .box { background: #fff; border-radius: 16px; width: 100%; max-width: 760px; max-height: 92vh; display: flex; flex-direction: column; }
+  .modal .head { padding: 14px; border-bottom: 1px solid var(--line); }
+  .modal .body { overflow: auto; padding: 6px 14px 14px; }
+  .item { padding: 13px 10px; border-bottom: 1px solid #eceeea; cursor: pointer; display: flex; gap: 10px; align-items: center; }
+  .item:hover { background: #f3f8f3; }
+  .item .main { flex: 1; }
+  .item .qty { font-weight: 700; white-space: nowrap; }
+  #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: #1d221e; color: #fff; padding: 14px 22px; border-radius: 12px; font-size: 18px; z-index: 30; display: none; max-width: 90vw; }
+  #loading { position: fixed; inset: 0; background: rgba(255,255,255,.7); display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 40; }
+  .kv { display: grid; grid-template-columns: 9em 1fr; gap: 6px 12px; font-size: 17px; }
+  .kv div:nth-child(odd) { color: var(--gray); }
+  .stages { width: 100%; border-collapse: collapse; font-size: 16px; margin-top: 10px; }
+  .stages th, .stages td { border: 1px solid #e3e6e2; padding: 7px; text-align: center; }
+
+  /* ---------------- 出貨單（照舊 Excel：欄寬、列高、框線、合併儲存格） ---------------- */
+  .sheetwrap { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; }
+  .form { position: relative; width: 207.7mm; zoom: var(--fz, 0.88); color: #000; font-family: Arial, "PMingLiU", "新細明體", sans-serif; }
+  .form table { border-collapse: collapse; table-layout: fixed; width: 207.7mm; }
+  .form td { padding: 0 1.2mm; overflow: hidden; white-space: nowrap; vertical-align: middle; font-size: 12pt; }
+  /* 欄位名稱：字平均分散對齊（像 Excel 的分散對齊），每一行冒號都對齊 */
+  /* 庫存表：可以填的格子，字都置中；規格小字放在格子下面，不會把格子往上推 */
+  table.gridnav td { vertical-align: middle; position: relative; padding-top: 14px; padding-bottom: 28px; }
+  table.gridnav input, table.gridnav .bedbox { text-align: center !important; }
+  table.gridnav .sub { position: absolute; left: 8px; bottom: 2px; font-size: 13px; white-space: nowrap; }
+  .bedbox { width: 190px; min-height: 38px; padding: 6px 8px; font-size: 16px; line-height: 1.35; resize: none; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; font-family: inherit; display: block; }
+  /* 庫存表左右拖的時候，品名固定在左邊 */
+  table.gridnav tr > :first-child { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 var(--line); }
+  table.gridnav tr:first-child > :first-child { z-index: 2; }
+  .form .lab { display: inline-block; width: 4.8em; text-align: justify; text-align-last: justify; white-space: nowrap; }
+  .form td.labL, .form td.labR { overflow: hidden; font-size: 11.5pt; white-space: nowrap; }
+  .form td.labL { text-align: left; padding: 0 0 0 1.5mm; }
+  .form td.labR { text-align: right; padding: 0 1mm 0 0; }
+  .form .kai { font-family: "DFKai-SB", "BiauKai", "標楷體", "Kaiti TC", serif; }
+  .form .b { font-weight: 700; }
+  .form .c { text-align: center; } .form .r { text-align: right; } .form .l { text-align: left; }
+  .form .bx { border: 1px solid #000; }
+  .form .nl { border-right: 0 !important; }
+  .form .tb { border-top: 1px solid #000; border-bottom: 1px solid #000; }
+  .form .bl { border-left: 1px solid #000; } .form .br { border-right: 1px solid #000; } .form .bb { border-bottom: 1px solid #000; }
+  .form .vert { white-space: normal; text-align: center; font-size: 10pt; line-height: 1.05; }
+  .form .note { white-space: pre-wrap; vertical-align: top; text-align: left; font-size: 11pt; padding-top: 1mm; }
+  .form .fi { border: 0; border-radius: 0; width: 100%; height: 100%; min-height: 5.5mm; padding: 0 1mm; font: inherit; font-size: 12pt; background: #fff7cc; box-shadow: none; }
+  .form .fi:focus { background: #ffe680; box-shadow: inset 0 0 0 2px var(--g); }
+  .form .tbox { position: absolute; left: 126.2mm; top: 7.94mm; width: 66.8mm; background: #fff; font-family: "DFKai-SB", "BiauKai", "標楷體", "Kaiti TC", serif; font-size: 11pt; line-height: 1.25; padding: 1mm 2mm; white-space: normal; }
+  @page { size: A4 portrait; margin: 4mm 4mm 4mm 9mm; }
+  @media print {
+    body { background: #fff; zoom: 1 !important; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block !important; }
+    .form { zoom: var(--fz, 0.88); }
+  }
+  #printArea { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">蘭苗庫存管理</h1>
+  <div id="zoomBox" title="畫面大小：會照螢幕寬度自動調整，也可以自己放大縮小（每台電腦分開記）">
+    <button onclick="setZoom(-0.1)">A－</button><span id="zoomPct"></span><button onclick="setZoom(0.1)">A＋</button><button onclick="setZoom(0)">自動</button>
+  </div>
+  <button id="homeBtn" onclick="go('home')" style="display:none">🏠 首頁</button>
+</header>
+<main id="app">載入中…</main>
+<div id="printArea"></div>
+<div id="toast"></div>
+<div id="loading">處理中，請稍等…</div>
+
+<script>
+/* ===== 共用計算（和後端同一份） ===== */
+function num(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  var n = Number(String(v).replace(/,/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+function rocDate(v) {
+  if (v === null || v === undefined) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    if (isNaN(v.getTime())) return '';
+    return (v.getFullYear() - 1911) + '.' + ('0' + (v.getMonth() + 1)).slice(-2) + '.' + ('0' + v.getDate()).slice(-2);
+  }
+  var s = String(v).trim();
+  if (!s) return '';
+  var m = s.match(/^(\d{3})(\d{2})(\d{2})$/);                     // 1150503
+  if (!m) m = s.match(/^(\d{2,4})[\/.\-年 ](\d{1,2})[\/.\-月 ](\d{1,2})日?$/);   // 115/5/3、2026-05-03、115年5月3日
+  if (!m) return s;
+  var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (y > 1911) y -= 1911;
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return s;
+  return y + '.' + ('0' + mo).slice(-2) + '.' + ('0' + d).slice(-2);
+}
+function rocShow(v) { var r = rocDate(v); return /^\d+\.\d\d\.\d\d$/.test(r) ? r.replace(/\./g, '/') : r; }
+function todayRoc() { return rocDate(new Date()); }
+function stageInfo(b, shipped) {
+  shipped = shipped || {};
+  var inS = num(b.sQty), inM = num(b.sRepot), inL = num(b.mRepot);
+  var shipS = num(b.sOld) + num(shipped['小苗']), shipM = num(b.mOld) + num(shipped['中苗']), shipL = num(b.lOld) + num(shipped['大苗']);
+  var stage = inL > 0 ? '大苗' : inM > 0 ? '中苗' : inS > 0 ? '小苗' : '未出瓶';
+  var loss = num(b.loss), qty = 0, spec = '', date = '';
+  if (stage === '大苗') { qty = inL - shipL - loss; spec = b.lSpec; date = b.lDate; }
+  else if (stage === '中苗') { qty = inM - num(b.mRepot) - shipM - loss; spec = b.mSpec; date = b.mDate; }
+  else if (stage === '小苗') { qty = inS - num(b.sRepot) - shipS - loss; spec = b.sSpec; date = b.sDate; }
+  var lossS = stage === '小苗' ? loss : (inS ? inS - inM - shipS : 0);
+  var lossM = stage === '中苗' ? loss : (inM && stage === '大苗' ? inM - inL - shipM : 0);
+  var lossL = stage === '大苗' ? loss : 0;
+  return {
+    stage: stage, qty: qty, spec: spec, date: date,
+    status: stage === '未出瓶' ? '未出瓶' : (qty <= 0 ? '已出清' : '在庫'),
+    inS: inS, inM: inM, inL: inL, shipS: shipS, shipM: shipM, shipL: shipL, lossS: lossS, lossM: lossM, lossL: lossL,
+    yieldAll: inS ? (shipS + shipM + shipL + Math.max(qty, 0)) / inS : null
+  };
+}
+function calcStock(data) {
+  var orderOk = {};
+  (data.orders || []).forEach(function (o) { orderOk[String(o.no)] = o.void !== '是' && o.deduct !== '否'; });
+  var shipped = {};
+  (data.lines || []).forEach(function (l) {
+    if (!orderOk[String(l.no)] || !l.batch) return;
+    var k = String(l.batch);
+    shipped[k] = shipped[k] || {};
+    shipped[k][l.stage] = (shipped[k][l.stage] || 0) + num(l.qty);
+  });
+  return (data.batches || []).map(function (b) {
+    var s = stageInfo(b, shipped[String(b.no)]);
+    s.b = b;
+    return s;
+  });
+}
+function nextOrderNo(orders, date) {
+  var r = rocDate(date), y = Number(String(r).split('.')[0]);
+  if (!y) y = Number(todayRoc().split('.')[0]);
+  var max = y * 10000;
+  (orders || []).forEach(function (o) {
+    var n = num(o.no);
+    if (n > max && n < (y + 1) * 10000) max = n;
+  });
+  return max + 1;
+}
+function nextBatchNo(batches, date) {
+  var r = rocDate(date || todayRoc()).split('.');
+  var pre = r[0] + r[1], max = 0;
+  (batches || []).forEach(function (b) {
+    var s = String(b.no);
+    if (s.indexOf(pre) === 0 && s.length === pre.length + 2) max = Math.max(max, Number(s.slice(-2)));
+  });
+  return pre + ('0' + (max + 1)).slice(-2);
+}
+</script>
+<script>
+var DATA = null, STOCK = [], VIEW = {}, PIN = localStorage.getItem('orchidPin') || '';
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function fmt(n) { n = num(n); return n.toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+function stageTag(s) { var k = { '小苗': 's', '中苗': 'm', '大苗': 'l' }[s] || 'x'; return '<span class="tag ' + k + '">' + esc(s) + '</span>'; }
+function toast(msg, ms) { var t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { t.style.display = 'none'; }, ms || 2600); }
+function busy(on) { $('loading').style.display = on ? 'flex' : 'none'; }
+function setting(k, d) { return (DATA && DATA.settings && DATA.settings[k] !== undefined && DATA.settings[k] !== '') ? String(DATA.settings[k]) : (d || ''); }
+
+/* 呼叫 Google 後端 */
+var API_URL = window.API_URL || '';   // 放在外面網站時，由那一版設定 Apps Script 網址
+function call(name) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  if (API_URL) {   // 不帶 Google 帳號，直接跟 Apps Script 要資料
+    return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: name, args: [PIN].concat(args) }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', redirect: 'follow' })
+      .then(function (res) { if (!res.ok) throw new Error('連不上（' + res.status + '）'); return res.json(); }, function () { throw new Error('連不上網路，請確認有網路再試一次'); })
+      .then(function (x) { if (!x.ok) throw new Error(x.e); return x.r; });
+  }
+  return new Promise(function (ok, fail) {
+    var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { fail(e && e.message ? e : new Error(String(e))); });
+    r[name].apply(r, [PIN].concat(args));
+  });
+}
+function setData(d) {
+  DATA = typeof d === 'string' ? JSON.parse(d) : d;
+  STOCK = calcStock(DATA);
+  try { localStorage.setItem('orchidCache', JSON.stringify(DATA)); } catch (e) {}
+}
+function load() {
+  return call('apiLoad').then(setData);
+}
+function fail(e) {
+  busy(false);
+  var m = (e && e.message) || String(e);
+  if (/通行碼/.test(m)) {
+    var p = prompt('請輸入通行碼（問管理的人）');
+    if (p !== null) { PIN = p.trim(); localStorage.setItem('orchidPin', PIN); start(); }
+    return;
+  }
+  alert('出了問題：' + m + '\n\n請再試一次；一直不行請截圖給管理的人。');
+}
+/* 畫面大小：照螢幕寬度自動縮放（以 1560 寬為標準），再乘上自己按 A－／A＋ 的倍數 */
+function zoomUser() { return Number(localStorage.getItem('orchidZoom') || 1) || 1; }
+function applyZoom() {
+  var w = window.innerWidth, z = 1;
+  if (w > 700) z = Math.min(1.4, Math.max(0.75, w / 1560));
+  z = Math.round(z * zoomUser() * 100) / 100;
+  document.body.style.zoom = z;
+  var el = document.getElementById('zoomPct'); if (el) el.textContent = Math.round(z * 100) + '%';
+}
+function setZoom(d) {
+  var u = d === 0 ? 1 : Math.min(1.8, Math.max(0.5, Math.round((zoomUser() + d) * 10) / 10));
+  localStorage.setItem('orchidZoom', u); applyZoom();
+}
+window.addEventListener('resize', applyZoom);
+applyZoom();
+function start() {
+  /* 先用上次存在這台電腦的資料馬上顯示，背景再去 Google 拿最新的 */
+  var cache = null;
+  try { cache = JSON.parse(localStorage.getItem('orchidCache') || 'null'); } catch (e) {}
+  if (cache && !DATA) { DATA = cache; STOCK = calcStock(DATA); go(VIEW.name || 'home', VIEW.arg); }
+  else busy(true);
+  var first = !cache;
+  load().then(function () {
+    busy(false);
+    if (first || VIEW.name === 'home' || VIEW.name === 'stock' || VIEW.name === 'records') go(VIEW.name || 'home', VIEW.arg);
+  }).catch(fail);
+}
+/* 存檔後重新讀資料再換頁 */
+function saveThen(promise, msg, next, arg) {
+  busy(true);
+  return promise.then(function (j) {
+    var x = JSON.parse(j); setData(x.d);
+    busy(false); toast(msg || '已儲存 ✔'); go(next, typeof arg === 'function' ? arg(x.r) : arg); return x.r;
+  }).catch(fail);
+}
+
+function go(name, arg) {
+  if (VIEW.name === 'intake' && name !== 'intake' && IN && IN.rows.some(function (r) { return String(r.product || '').trim(); }) && !confirm('進貨表格打的還沒存，確定要離開？（打的會先留著）')) return;
+  if (VIEW.name === 'stock' && name !== 'stock' && bulkCount() && !confirm('庫存表裡打的東西還沒按「全部儲存」。\n\n確定要離開？（打的數字會先留著，回來還在）')) return;
+  VIEW = { name: name, arg: arg };
+  $('homeBtn').style.display = name === 'home' ? 'none' : '';
+  window.scrollTo(0, 0);
+  ({ home: viewHome, order: viewOrder, print: viewPrint, records: viewRecords, stock: viewStock,
+     batches: viewStock, bulk: viewStock, intake: viewIntake, batch: viewBatch, batchForm: viewBatchForm, customers: viewCustomers, customer: viewCustomer })[name](arg);
+}
+
+/* ===================== 首頁 ===================== */
+function totals() {
+  var t = { '小苗': 0, '中苗': 0, '大苗': 0 };
+  STOCK.forEach(function (s) { if (s.qty > 0 && t[s.stage] !== undefined) t[s.stage] += s.qty; });
+  return t;
+}
+function viewHome() {
+  var t = totals();
+  $('app').innerHTML =
+    '<div class="tiles">' +
+    tile('order', '🧾', '開出貨單', '選苗、打數量，存好就能列印', true) +
+    tile('intake', '📦', '進貨', '一次可以打很多批') +
+    tile('stock', '🌱', '庫存', '查詢，也可以直接改：換盆・死苗・盤點・床位') +
+    tile('records', '📋', '出貨紀錄', '找舊單、重印、修改、作廢') +
+    tile('customers', '👥', '客戶', '地址、電話') +
+    '</div>' +
+    '<h3 style="margin-top:22px">目前庫存</h3><div class="sum">' +
+    ['小苗', '中苗', '大苗'].map(function (k) { return '<div>' + k + '<b>' + fmt(t[k]) + '</b></div>'; }).join('') +
+    '<div>合計<b>' + fmt(t['小苗'] + t['中苗'] + t['大苗']) + '</b></div></div>';
+}
+function tile(view, ic, t, sub, main) {
+  return '<div class="tile' + (main ? ' main' : '') + '" onclick="go(\'' + view + '\')"><span class="ic">' + ic + '</span><span>' + t + '<small>' + sub + '</small></span></div>';
+}
+
+/* ===================== 開出貨單 ===================== */
+var ORDER = null;
+function blankOrder() {
+  return { no: '', date: rocShow(todayRoc()), customer: '', area: setting('出貨區域'), address: '', phone: '', phone2: '', currency: setting('幣別', '新臺幣'),
+           contact: setting('聯絡人'), taxId: '', maker: setting('製表'), note: '', lines: [{}] };
+}
+function viewOrder(no) {
+  if (no) {
+    var o = DATA.orders.filter(function (x) { return String(x.no) === String(no); })[0];
+    ORDER = JSON.parse(JSON.stringify(o));
+    ORDER.date = rocShow(o.date);
+    ORDER.lines = DATA.lines.filter(function (l) { return String(l.no) === String(no); })
+      .sort(function (a, b) { return a.seq - b.seq; }).map(function (l) { return JSON.parse(JSON.stringify(l)); });
+  } else if (!ORDER || ORDER.no || ORDER._saved) ORDER = blankOrder();
+  while (ORDER.lines.length < 8) ORDER.lines.push({});
+  renderOrder();
+}
+/* 出貨單：直接在單子上打，長得跟印出來的一樣 */
+function renderOrder() {
+  var o = ORDER;
+  var W = [124, 61, 74, 50, 113, 94, 80, 109, 43, 37].map(function (px) { return '<col style="width:' + (px * 0.26458).toFixed(2) + 'mm">'; }).join('');
+  var H = function (pt) { return ' style="height:' + (pt * 0.35278).toFixed(2) + 'mm"'; };
+  var F = function (k, extra) { return '<input class="fi" id="o_' + k + '" value="' + esc(o[k]) + '" oninput="ORDER.' + k + '=this.value"' + (extra || '') + '>'; };
+  var prods = uniq(STOCK.filter(function (x) { return x.stage !== '未出瓶' && x.qty > 0; }).map(function (x) { return x.b.product; }));
+  var h = '<h2>' + (o.no ? '修改出貨單 ' + esc(o.no) : '開出貨單') + '</h2>' +
+    (o.deduct === '否' ? '<p class="hint">這是 115 年的舊單，修改不會扣庫存。</p>' : '') +
+    '<p class="hint" style="margin-top:-6px">黃色格子直接打。按 Enter 跳下一格。品名＋換盆日期打好，系統自動找到那一批、帶規格和上次的單價。</p>' +
+    '<div class="sheetwrap"><div class="form" id="oform" style="zoom:1"><div class="tbox">' + esc(setting('公司地址')) + ' <b>' + esc(setting('公司電話(粗體)')) + '</b></div><table>' + W +
+    '<tr' + H(24.75) + '><td colspan="10" class="c b" style="font-size:17pt">' + esc(setting('公司名稱', '大林鎮花卉產銷班第三班')) + '</td></tr>' +
+    '<tr' + H(24.75) + '><td colspan="2"></td><td></td><td colspan="2" class="r b" style="font-size:17pt">出&nbsp;&nbsp;&nbsp;貨&nbsp;&nbsp;&nbsp;單</td><td colspan="5"></td></tr>' +
+    '<tr' + H(16.5) + '><td colspan="10"></td></tr><tr' + H(9.75) + '><td colspan="10"></td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">出貨日期</span>︰</td><td colspan="3">' + F('date', ' data-nx="o_customer" inputmode="numeric" onblur="this.value=rocShow(this.value);ORDER.date=this.value"') + '</td><td></td><td class="kai labR"><span class="lab">出貨單號</span>︰</td><td colspan="4" class="l">' + (o.no ? esc(o.no) : '<span style="color:#999">（存檔自動編號）</span>') + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">客戶名稱</span>︰</td><td colspan="4">' + F('customer', ' list="custList" data-nx="lp0" autocomplete="off" onchange="pickCustomer(this.value)"') + '</td><td class="kai labR"><span class="lab">出貨區域</span>︰</td><td colspan="4">' + F('area') + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">收貨地址</span>︰</td><td colspan="4">' + F('address', ' style="font-size:11pt"') + '</td><td class="kai labR"><span class="lab">幣別</span>︰</td><td colspan="4">' + F('currency') + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">電話</span>︰</td><td colspan="2">' + F('phone') + '</td><td colspan="2">' + F('phone2') + '</td><td class="kai labR"><span class="lab">聯絡人</span>︰</td><td colspan="4">' + F('contact') + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">統一編號</span>︰</td><td colspan="2">' + F('taxId') + '</td><td colspan="2"></td><td class="kai labR"><span class="lab">製表</span>︰</td><td colspan="4">' + F('maker') + '</td></tr>' +
+    '<tr' + H(7.5) + '><td colspan="10"></td></tr>' +
+    '<tr' + H(21) + '><td class="bx c" style="font-size:13pt">品名</td><td class="bx c" style="font-size:13pt">規格</td><td class="bx c" style="font-size:13pt">數量</td><td class="bx c" style="font-size:13pt">單價</td>' +
+    '<td class="bx nl c" style="font-size:13pt">金額小計</td><td class="bx c" style="font-size:13pt">換盆日期</td><td class="bx c"></td><td class="bx c" style="font-size:13pt">備註</td><td></td><td></td></tr>';
+  for (var i = 0; i < 8; i++) {
+    var L = function (k, id, nx, extra) { return '<input class="fi" id="' + id + i + '" data-nx="' + nx + '"' + (extra || '') + '>'; };
+    var nxt = i < 7 ? 'lp' + (i + 1) : 'btnPrint';
+    h += '<tr' + H(21) + '><td class="bx" style="padding:0">' + L('product', 'lp', 'ld' + i, ' list="dl_lp" autocomplete="off" oninput="lineEdit(' + i + ',\'product\',this.value)" onchange="lineEdit(' + i + ',\'product\',this.value,true)"') + '</td>' +
+      '<td class="bx" style="padding:0">' + L('spec', 'ls', 'lq' + i, ' style="text-align:center" oninput="ORDER.lines[' + i + '].spec=this.value"') + '</td>' +
+      '<td class="bx" style="padding:0">' + L('qty', 'lq', 'lpr' + i, ' inputmode="numeric" style="text-align:center" oninput="ORDER.lines[' + i + '].qty=this.value;lineInfo()"') + '</td>' +
+      '<td class="bx" style="padding:0">' + L('price', 'lpr', nxt, ' inputmode="decimal" style="text-align:center" oninput="ORDER.lines[' + i + '].price=this.value;lineInfo()"') + '</td>' +
+      '<td class="bx nl c" id="amt' + i + '" style="font-size:13pt"></td>' +
+      '<td class="bx" style="padding:0">' + L('date', 'ld', 'lq' + i, ' inputmode="numeric" oninput="lineEdit(' + i + ',\'date\',this.value)" onblur="if(rocDate(this.value))this.value=rocShow(this.value)"') + '</td><td class="bx"></td>' +
+      (i === 0 ? '<td rowspan="8" class="bx" style="padding:0;vertical-align:top"><textarea class="fi" id="o_note" style="height:' + (8 * 21 * 0.35278).toFixed(1) + 'mm;resize:none;font-size:11pt" oninput="ORDER.note=this.value">' + esc(o.note) + '</textarea></td>' : '') +
+      '<td></td><td></td></tr>';
+  }
+  h += '<tr' + H(30) + '><td class="bl tb c b" style="font-size:14pt">出貨總量︰</td><td class="tb"></td><td class="tb br c b" style="font-size:14pt" id="ftq"></td>' +
+    '<td class="bl tb b" style="font-size:14pt">總額︰</td><td class="tb br c b" style="font-size:14pt" id="fta"></td>' +
+    '<td class="bb" style="font-size:14pt">客 戶︰</td><td class="bb"></td><td class="bb br"></td><td></td><td></td></tr></table></div></div>' +
+    '<datalist id="custList">' + DATA.customers.map(function (c) { return opt(c.name); }).join('') + '</datalist>' +
+    '<datalist id="dl_lp">' + prods.map(opt).join('') + '</datalist>' +
+    '<div class="card" style="margin-top:12px"><h3>每一項對到哪一批 <button class="btn small" style="margin-left:8px" onclick="openPicker(firstEmptyLine())">📋 不記得品名？從清單選</button></h3><div id="lstat"></div></div>' +
+    '<div class="bar"><button class="btn pri big" id="btnPrint" style="flex:2" onclick="saveOrder(true)">🖨 存檔並列印</button></div>' +
+    '<div class="bar"><button class="btn" onclick="saveOrder(false)">💾 只存檔，先不印</button><button class="btn" onclick="ORDER=null;go(\'home\')">取消</button></div>';
+  $('app').innerHTML = h;
+  renderLines();
+  setTimeout(function () { var f = o.customer ? $('lp0') : $('o_customer'); if (f && !o.no) f.focus(); }, 30);
+}
+function firstEmptyLine() { for (var i = 0; i < ORDER.lines.length; i++) if (!ORDER.lines[i].product) return i; return ORDER.lines.length - 1; }
+function pickCustomer(v) {
+  ORDER.customer = v;
+  var c = DATA.customers.filter(function (x) { return x.name === v; })[0];
+  if (!c) return;
+  ORDER.address = c.address; ORDER.phone = c.phone; ORDER.taxId = c.taxId;
+  if (c.contact) ORDER.contact = c.contact;
+  if (c.area) ORDER.area = c.area;
+  ['address', 'phone', 'taxId', 'contact', 'area'].forEach(function (k) { if ($('o_' + k)) $('o_' + k).value = ORDER[k] || ''; });
+}
+/* 出貨單上：按 Enter 跳下一格 */
+document.addEventListener('keydown', function (e) {
+  var el = e.target;
+  if (e.key !== 'Enter' || e.isComposing || !el.getAttribute || !el.getAttribute('data-nx') || !$('oform') || !$('oform').contains(el)) return;
+  e.preventDefault();
+  if (el.onblur) el.onblur();
+  if (el.onchange) el.onchange();
+  var nx = $(el.getAttribute('data-nx'));
+  if (nx) { nx.focus(); if (nx.select) nx.select(); nx.scrollIntoView({ block: 'nearest' }); }
+});
+/* 這張單（修改時）本來已扣掉的數量要加回來，剩餘才會對 */
+function remainFor(l) {
+  if (!l.batch) return null;
+  var s = STOCK.filter(function (x) { return String(x.b.no) === String(l.batch); })[0];
+  if (!s) return null;
+  var r = s.stage === l.stage ? s.qty : 0;
+  if (ORDER.no && ORDER.deduct !== '否' && ORDER.void !== '是') {
+    DATA.lines.forEach(function (x) { if (String(x.no) === String(ORDER.no) && String(x.batch) === String(l.batch) && x.stage === l.stage) r += num(x.qty); });
+  }
+  ORDER.lines.forEach(function (x) { if (x !== l && String(x.batch) === String(l.batch) && x.stage === l.stage) r -= num(x.qty); });
+  return r;
+}
+function renderLines() {
+  ORDER.lines.forEach(function (l, i) {
+    if (l.dateText === undefined) l.dateText = rocShow(l.repotDate);
+    var set = function (id, v) { var el = $(id); if (el && document.activeElement !== el) el.value = v === undefined || v === null ? '' : v; };
+    set('lp' + i, l.product); set('ld' + i, l.dateText); set('ls' + i, l.spec); set('lq' + i, l.qty); set('lpr' + i, l.price);
+  });
+  var h = '';
+  ORDER.lines.forEach(function (l, i) { h += '<div id="lrow' + i + '" class="line" style="padding:8px 12px;margin-bottom:6px"><b>第 ' + (i + 1) + ' 項</b>　<span id="lm' + i + '"></span><div id="rem' + i + '"></div></div>'; });
+  if ($('lstat')) $('lstat').innerHTML = h + '<p class="hint" id="lnone">還沒打品項</p>';
+  ORDER.lines.forEach(function (l, i) { showMatch(i); });
+  lineInfo();
+}
+/* 這一批還能出多少：扣掉這張單其他行已經打的數量（修改舊單時，先把這張單原本扣的加回來） */
+function availFor(s, l) {
+  var r = s.qty;
+  if (ORDER.no && ORDER.deduct !== '否' && ORDER.void !== '是') {
+    DATA.lines.forEach(function (x) { if (String(x.no) === String(ORDER.no) && String(x.batch) === String(s.b.no) && x.stage === s.stage) r += num(x.qty); });
+  }
+  ORDER.lines.forEach(function (x) { if (x !== l && String(x.batch) === String(s.b.no) && x.stage === s.stage) r -= num(x.qty); });
+  return r;
+}
+/* 打品名＋日期 → 自動找到是哪一批 */
+function candidatesFor(l) {
+  var p = String(l.product || '').trim().toLowerCase();
+  if (!p) return [];
+  var c = STOCK.filter(function (s) { return s.stage !== '未出瓶' && String(s.b.product).trim().toLowerCase() === p; });
+  var d = rocDate(l.dateText);
+  if (d) c = c.filter(function (s) { return s.date === d; });
+  else if (String(l.dateText || '').trim()) return [];
+  return c.sort(function (a, b) { return b.qty - a.qty; });
+}
+function setBatch(l, s) {
+  l.batch = s.b.no; l.stage = s.stage; l.product = s.b.product; l.spec = s.spec; l.repotDate = s.date;
+  if (!l.price) {   // 帶入這個品名上次的單價
+    var last = DATA.lines.filter(function (x) { return x.product === l.product && num(x.price); }).sort(function (a, b) { return num(b.no) - num(a.no); })[0];
+    if (last) l.price = last.price;
+  }
+}
+function lineEdit(i, k, v, commit) {
+  var l = ORDER.lines[i];
+  if (k === 'product') l.product = v; else { l.dateText = v; }
+  l.batch = ''; l.stage = '';
+  l.repotDate = rocDate(l.dateText) || '';
+  var c = candidatesFor(l), withStock = c.filter(function (s) { return availFor(s, l) > 0; }).sort(function (a, b) { return availFor(b, l) - availFor(a, l); });
+  // 只打品名、日期空白：這個品名只有一批有庫存 → 自動帶入日期
+  if (!String(l.dateText || '').trim() && commit && withStock.length === 1) {
+    l.dateText = rocShow(withStock[0].date); $('ld' + i).value = l.dateText; c = withStock;
+  }
+  if (String(l.dateText || '').trim() && c.length) setBatch(l, withStock[0] || c[0]);
+  if (l.batch) { $('ls' + i).value = l.spec; $('lpr' + i).value = l.price === undefined ? '' : l.price; }
+  showMatch(i); lineInfo();
+}
+function showMatch(i) {
+  var l = ORDER.lines[i], el = $('lm' + i); if (!el) return;
+  if ($('lrow' + i)) $('lrow' + i).style.display = l.product ? '' : 'none';
+  if ($('lnone')) $('lnone').style.display = ORDER.lines.some(function (x) { return x.product; }) ? 'none' : '';
+  if (!l.product) { el.innerHTML = ''; return; }
+  var c;
+  if (l.batch) {
+    c = candidatesFor(l);
+    var others = c.filter(function (s) { return String(s.b.no) !== String(l.batch); });
+    el.innerHTML = '<span class="ok">✔ 找到了：</span>' + stageTag(l.stage) + ' <span class="hint">批號 ' + esc(l.batch) + '</span>' +
+      (others.length ? '<div class="hint">同品名同日期還有：' + others.map(function (s) {
+        return '<span class="chip" onclick="setBatch(ORDER.lines[' + i + '],findStock(\'' + esc(s.b.no) + '\'));renderLines()">批號 ' + esc(s.b.no) + '（剩 ' + fmt(availFor(s, l)) + '）</span>';
+      }).join(' ') + '</div>' : '');
+    return;
+  }
+  var all = candidatesFor({ product: l.product, dateText: '' }).filter(function (s) { return availFor(s, l) > 0; })
+    .sort(function (a, b) { return num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, '')) || String(a.b.no).localeCompare(String(b.b.no)); });   // 由舊到新
+  if (!all.length) { el.innerHTML = '<span class="warn">⚠ 找不到這個品名的庫存。</span><span class="hint">這樣存檔不會扣庫存（品名打錯的話請改正）。</span>'; return; }
+  el.innerHTML = '<div class="hint">' + (String(l.dateText || '').trim() ? '<span class="warn">⚠ 這個日期找不到。</span>' : '') + '這個品名有庫存的日期，點一下：</div><div class="chips">' +
+    all.map(function (s) {
+      return '<span class="chip" onclick="setBatch(ORDER.lines[' + i + '],findStock(\'' + esc(s.b.no) + '\'));ORDER.lines[' + i + '].dateText=rocShow(ORDER.lines[' + i + '].repotDate);renderLines()">' +
+        esc(rocShow(s.date)) + '　' + esc(s.spec) + '吋　' + s.stage + '　剩 ' + fmt(availFor(s, l)) + '</span>';
+    }).join('') + '</div>';
+}
+function lineInfo() {
+  var tq = 0, ta = 0;
+  ORDER.lines.forEach(function (l, i) { if (l.product) showMatch(i); });
+  ORDER.lines.forEach(function (l, i) {
+    var a = num(l.qty) * num(l.price); tq += num(l.qty); ta += a;
+    if ($('amt' + i)) $('amt' + i).textContent = a ? fmt(a) : (l.product ? '-' : '');
+    var rem = remainFor(l), el = $('rem' + i);
+    if (!el) return;
+    if (rem === null) el.innerHTML = '';
+    else {
+      var left = rem - num(l.qty);
+      el.innerHTML = left < 0 ? '<span class="warn">⚠ 超過庫存！這批只剩 ' + fmt(rem) + ' 株</span>' : '<span class="ok">出貨後這批剩 ' + fmt(left) + ' 株</span>';
+    }
+  });
+  if ($('o_total')) $('o_total').innerHTML = '合計 <b>' + fmt(tq) + '</b> 株　金額 <b>' + fmt(ta) + '</b> 元';
+  if ($('ftq')) $('ftq').textContent = tq ? fmt(tq) + '株' : '';
+  if ($('fta')) $('fta').textContent = ta ? fmt(ta) : '';
+}
+/* 選苗視窗 */
+var PICK_LINE = 0;
+function openPicker(i) {
+  PICK_LINE = i;
+  var m = document.createElement('div');
+  m.className = 'modal'; m.id = 'picker';
+  m.innerHTML = '<div class="box"><div class="head"><div style="display:flex;gap:8px"><input id="pk_q" placeholder="打品名、規格或批號找…" oninput="renderPicker()" autocomplete="off">' +
+    '<button class="btn" onclick="closePicker()">關閉</button></div>' +
+    '<div class="hint" style="margin-top:6px">只列出還有庫存的。找不到？<a href="#" onclick="manualLine();return false">改成自己打品名（不扣庫存）</a></div></div>' +
+    '<div class="body" id="pk_list"></div></div>';
+  m.onclick = function (e) { if (e.target === m) closePicker(); };
+  document.body.appendChild(m);
+  $('pk_q').focus();
+  renderPicker();
+}
+function closePicker() { var m = $('picker'); if (m) m.remove(); }
+function renderPicker() {
+  var q = ($('pk_q').value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  var pl = ORDER.lines[PICK_LINE];
+  var items = STOCK.filter(function (s) { return s.stage !== '未出瓶' && availFor(s, pl) > 0; }).filter(function (s) {
+    var hay = [s.b.product, s.spec, s.b.no, rocShow(s.date), s.stage, s.b.owner, s.b.beds].join(' ').toLowerCase();
+    return q.every(function (w) { return hay.indexOf(w) >= 0; });
+  }).sort(function (a, b) { return String(a.b.product).localeCompare(String(b.b.product)) || num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, '')); });
+  $('pk_list').innerHTML = items.slice(0, 200).map(function (s) {
+    return '<div class="item" onclick="pickItem(\'' + esc(s.b.no) + '\')"><div class="main"><b>' + esc(s.b.product) + '</b>　' + esc(s.spec) + ' 吋　換盆 ' + esc(rocShow(s.date)) + ' ' + stageTag(s.stage) +
+      '<div class="hint">批號 ' + esc(s.b.no) + (s.b.type === '代工' ? '　代工：' + esc(s.b.owner) : '') + (s.b.beds ? '　床位 ' + esc(s.b.beds) : '') + '</div></div>' +
+      '<div class="qty">剩 ' + fmt(availFor(s, pl)) + '</div></div>';
+  }).join('') || '<p class="hint">找不到符合的苗</p>';
+}
+function pickItem(no) {
+  var s = STOCK.filter(function (x) { return String(x.b.no) === String(no); })[0];
+  var l = ORDER.lines[PICK_LINE];
+  setBatch(l, s); l.dateText = rocShow(s.date);
+  closePicker(); renderLines();
+}
+function manualLine() {
+  var l = ORDER.lines[PICK_LINE];
+  var p = prompt('品名', l.product || ''); if (p === null) return;
+  var sp = prompt('規格', l.spec || ''); if (sp === null) return;
+  var d = prompt('換盆日期（可以空白）', rocShow(l.repotDate) || ''); if (d === null) return;
+  l.batch = ''; l.stage = ''; l.product = p; l.spec = sp; l.repotDate = rocDate(d); l.dateText = rocShow(l.repotDate);
+  closePicker(); renderLines();
+}
+function saveOrder(andPrint) {
+  var o = ORDER;
+  o.date = rocShow(o.date);
+  if (!/^\d+\/\d\d\/\d\d$/.test(o.date)) { alert('出貨日期看不懂，請打像 115/12/10 或 1151210'); return; }
+  if (!o.customer) { alert('請選客戶'); return; }
+  var lines = o.lines.filter(function (l) { return l.product || num(l.qty); });
+  if (!lines.length) { alert('至少要有一個品項'); return; }
+  for (var i = 0; i < lines.length; i++) {
+    if (!lines[i].product) { alert('第 ' + (i + 1) + ' 項還沒打品名'); return; }
+    if (!num(lines[i].qty)) { alert('第 ' + (i + 1) + ' 項還沒打數量'); return; }
+  }
+  var nob = lines.map(function (l, i) { return l.batch ? 0 : i + 1; }).filter(Boolean);
+  if (nob.length && !confirm('第 ' + nob.join('、') + ' 項找不到是哪一批苗，這幾項「不會扣庫存」。\n\n確定要這樣存嗎？（要扣庫存請按「取消」，把品名和日期改對）')) return;
+  var over = o.lines.filter(function (l) { var r = remainFor(l); return r !== null && num(l.qty) > r; });
+  if (over.length && !confirm('有品項超過庫存，確定還要存嗎？')) return;
+  var send = JSON.parse(JSON.stringify(o)); send.lines = lines.map(function (l) { var x = JSON.parse(JSON.stringify(l)); delete x.dateText; if (!x.batch) x.repotDate = rocDate(l.dateText) || ''; return x; });
+  /* 先送去存，同時馬上印（不用等 Google 存好） */
+  var wantNo = o.no || nextOrderNo(DATA.orders, rocDate(o.date));
+  if (!o.no) send.wantNo = wantNo;
+  var p = call('apiSaveOrder', JSON.stringify(send));
+  if (andPrint) {
+    var po = JSON.parse(JSON.stringify(send)); po.no = wantNo; po.date = rocDate(o.date);
+    document.documentElement.style.setProperty('--fz', (0.88 * num(setting('列印縮放', '100')) / 100).toFixed(3));
+    $('printArea').innerHTML = orderHtml(wantNo, po, po.lines).html;
+    window.print();
+  }
+  saveThen(p, '出貨單已儲存 ✔', 'print', function (no) { ORDER._saved = true; return no; })
+    .then(function (no) {
+      if (andPrint && no && String(no) !== String(wantNo)) alert('剛好有別人同時開單，這張的單號變成 ' + no + '（印出來的是 ' + wantNo + '）。\n請按「列印」重印一張。');
+    });
+}
+
+/* ===================== 出貨單（看、列印） ===================== */
+function orderHtml(no, oIn, lsIn) {
+  var o = oIn || DATA.orders.filter(function (x) { return String(x.no) === String(no); })[0];
+  var ls = lsIn || DATA.lines.filter(function (l) { return String(l.no) === String(no); }).sort(function (a, b) { return a.seq - b.seq; });
+  var tq = 0, ta = 0;
+  ls.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); });
+  var acc = function (v) { return v ? fmt(v) : '-'; };
+  var W = [124, 61, 74, 50, 113, 94, 80, 109, 43, 37].map(function (px) { return '<col style="width:' + (px * 0.26458).toFixed(2) + 'mm">'; }).join('');
+  var H = function (pt) { return ' style="height:' + (pt * 0.35278).toFixed(2) + 'mm"'; };
+  var info = function (r, a, v, f, g, extra) {
+    return '<tr' + H(15.95) + '><td class="kai c">' + a + '</td><td colspan="3">' + v + '</td>' + (extra || '') + '<td class="kai r">' + f + '</td><td colspan="4">' + g + '</td></tr>';
+  };
+  var h = '<div class="form"><div class="tbox">' + esc(setting('公司地址')) + ' <b>' + esc(setting('公司電話(粗體)')) + '</b></div><table>' + W +
+    '<tr' + H(24.75) + '><td colspan="10" class="c b" style="font-size:17pt">' + esc(setting('公司名稱', '大林鎮花卉產銷班第三班')) + '</td></tr>' +
+    '<tr' + H(24.75) + '><td colspan="2"></td><td></td><td colspan="2" class="r b" style="font-size:17pt">出&nbsp;&nbsp;&nbsp;貨&nbsp;&nbsp;&nbsp;單</td><td colspan="5"></td></tr>' +
+    '<tr' + H(16.5) + '><td colspan="10"></td></tr><tr' + H(9.75) + '><td colspan="10"></td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">出貨日期</span>︰</td><td colspan="3" class="l">' + esc(rocShow(o.date)) + '</td><td></td><td class="kai labR"><span class="lab">出貨單號</span>︰</td><td colspan="4" class="l">' + esc(o.no) + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">客戶名稱</span>︰</td><td colspan="4">' + esc(o.customer) + '</td><td class="kai labR"><span class="lab">出貨區域</span>︰</td><td colspan="4">' + esc(o.area) + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">收貨地址</span>︰</td><td colspan="4" style="font-size:11pt">' + esc(o.address) + '</td><td class="kai labR"><span class="lab">幣別</span>︰</td><td colspan="4">' + esc(o.currency) + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">電話</span>︰</td><td colspan="2">' + esc(o.phone) + '</td><td colspan="2" class="l">' + esc(o.phone2) + '</td><td class="kai labR"><span class="lab">聯絡人</span>︰</td><td colspan="4" class="l">' + esc(o.contact) + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">統一編號</span>︰</td><td colspan="2" class="l">' + esc(o.taxId) + '</td><td colspan="2"></td><td class="kai labR"><span class="lab">製表</span>︰</td><td colspan="4" class="l">' + esc(o.maker) + '</td></tr>' +
+    '<tr' + H(7.5) + '><td colspan="10"></td></tr>' +
+    '<tr' + H(21) + '><td class="bx c" style="font-size:13pt">品名</td><td class="bx c" style="font-size:13pt">規格</td><td class="bx c" style="font-size:13pt">數量</td><td class="bx c" style="font-size:13pt">單價</td>' +
+    '<td class="bx nl c" style="font-size:13pt">金額小計</td><td class="bx c" style="font-size:13pt">換盆日期</td><td class="bx c"></td><td class="bx c" style="font-size:13pt">備註</td><td></td>' +
+    '<td rowspan="3" class="vert">白<br>：<br>生<br>產</td></tr>';
+  for (var i = 0; i < 8; i++) {
+    var l = ls[i] || {}, amt = num(l.qty) * num(l.price);
+    h += '<tr' + H(21) + '><td class="bx l">' + esc(l.product) + '</td><td class="bx c" style="font-size:13pt">' + esc(l.spec) + '</td>' +
+      '<td class="bx c" style="font-size:13pt">' + (l.qty !== undefined && l.qty !== '' ? fmt(l.qty) + '株' : '') + '</td>' +
+      '<td class="bx c" style="font-size:14pt">' + (l.price !== undefined && l.price !== '' ? esc(l.price) : '') + '</td>' +
+      '<td class="bx nl c" style="font-size:13pt">' + (l.product || l.qty ? acc(amt) : '-') + '</td>' +
+      '<td class="bx l">' + esc(rocShow(l.repotDate)) + '</td><td class="bx"></td>' +
+      (i === 0 ? '<td rowspan="8" class="bx note">' + esc(o.note) + '</td>' : '') + '<td></td>' +
+      (i === 2 ? '<td rowspan="3" class="vert">紅<br>：<br>會<br>計</td>' : i === 5 ? '<td rowspan="3" class="vert">黃<br>：<br>客<br>戶</td>' : '') + '</tr>';
+  }
+  h += '<tr' + H(30) + '><td class="bl tb c b" style="font-size:14pt">出貨總量︰</td><td class="tb"></td><td class="tb br c b" style="font-size:14pt">' + fmt(tq) + '株</td>' +
+    '<td class="bl tb b" style="font-size:14pt">總額︰</td><td class="tb br c b" style="font-size:14pt">' + acc(ta) + '</td>' +
+    '<td class="bb" style="font-size:14pt">客 戶︰</td><td class="bb"></td><td class="bb br"></td><td></td><td></td></tr>' +
+    '<tr' + H(14.25) + '><td colspan="10"></td></tr>' +
+    '<tr' + H(17.25) + '><td colspan="10" style="font-size:13pt;white-space:pre">單位主管:                           品管:                           經辦人:</td></tr>' +
+    '<tr' + H(17.25) + '><td colspan="10"></td></tr></table></div>';
+  return { html: h, order: o };
+}
+function viewPrint(no) {
+  var r = orderHtml(no), o = r.order;
+  document.documentElement.style.setProperty('--fz', (0.88 * num(setting('列印縮放', '100')) / 100).toFixed(3));
+  $('app').innerHTML = '<h2>出貨單 ' + esc(no) + (o.void === '是' ? ' <span class="tag x">已作廢</span>' : '') + (o.deduct === '否' ? ' <span class="tag">115年舊單（不扣庫存）</span>' : '') + '</h2>' +
+    '<div class="bar"><button class="btn pri big" style="flex:2" onclick="doPrint()">🖨 列印</button></div>' +
+    '<div class="bar"><button class="btn" onclick="ORDER=null;go(\'order\')">＋ 再開一張</button><button class="btn" onclick="go(\'order\',\'' + esc(no) + '\')">✏️ 修改</button>' +
+    '<button class="btn red" onclick="voidOrder(\'' + esc(no) + '\',' + (o.void === '是' ? 'false' : 'true') + ')">' + (o.void === '是' ? '取消作廢' : '作廢') + '</button>' +
+    (o.void === '是' ? '<button class="btn red" onclick="deleteOrder(\'' + esc(no) + '\')">🗑 刪除這張單</button>' : '') +
+    '<button class="btn" onclick="go(\'records\')">📋 出貨紀錄</button></div>' +
+    (o.void === '是' ? '<p class="hint">這張單已作廢，庫存已經加回去了。要留著當紀錄就不用管它；不要了可以按「刪除這張單」。</p>' : '') +
+    '<div class="sheetwrap">' + r.html + '</div>' +
+    '<p class="hint">第一次列印：印表機選好後，「更多設定」裡把「頁首和頁尾」取消勾選，邊界選「預設」。位置偏了可以在試算表「設定」分頁調整「列印縮放」。</p>';
+  $('printArea').innerHTML = r.html;
+}
+function deleteOrder(no) {
+  if (!confirm('確定要刪除出貨單 ' + no + '？\n\n刪除後紀錄就沒了，找不回來。\n（庫存不會變，作廢時已經加回去了）')) return;
+  saveThen(call('apiDeleteOrder', no), '出貨單 ' + no + ' 已刪除', 'records');
+}
+function doPrint() { window.print(); }
+function voidOrder(no, flag) {
+  if (!confirm(flag ? '確定作廢出貨單 ' + no + '？作廢後庫存會加回去。' : '取消作廢？庫存會再扣掉。')) return;
+  saveThen(call('apiVoidOrder', no, flag), flag ? '已作廢' : '已取消作廢', 'print', no);
+}
+
+/* ===================== 出貨紀錄 ===================== */
+function viewRecords() {
+  var R = VIEW.r = VIEW.r || { q: '', c: '', p: '' };
+  var dd = function (k, label, all, list) {
+    return '<div><label>' + label + '</label><select onchange="VIEW.r.' + k + '=this.value;renderRecords()"><option value="">' + all + '</option>' +
+      list.map(function (v) { return '<option value="' + esc(v) + '"' + (R[k] === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></div>';
+  };
+  $('app').innerHTML = '<h2>出貨紀錄</h2><input id="r_q" placeholder="找：單號、日期或任何字" oninput="VIEW.r.q=this.value;renderRecords()" value="' + esc(R.q) + '">' +
+    '<div class="row" style="margin-top:8px">' + dd('c', '客戶', '全部客戶', uniq(DATA.orders.map(function (o) { return o.customer; }))) +
+    dd('p', '品名', '全部品名', uniq(DATA.lines.map(function (l) { return l.product; }))) + '</div>' +
+    '<div id="r_sum" class="sum" style="margin-top:12px"></div><div id="r_list" style="margin-top:12px"></div>';
+  renderRecords();
+}
+function renderRecords() {
+  var R = VIEW.r, q = (R.q || '').trim().toLowerCase();
+  var byNo = {};
+  DATA.lines.forEach(function (l) { (byNo[l.no] = byNo[l.no] || []).push(l); });
+  var rows = DATA.orders.slice().sort(function (a, b) { return num(b.no) - num(a.no); }).filter(function (o) {
+    var ls = byNo[o.no] || [];
+    if (R.c && o.customer !== R.c) return false;
+    if (R.p && !ls.some(function (l) { return l.product === R.p; })) return false;
+    if (!q) return true;
+    return [o.no, o.customer, rocShow(o.date)].concat(ls.map(function (l) { return l.product + ' ' + l.batch; })).join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  var sq = 0, sa = 0, cnt = 0;
+  var cells = rows.map(function (o) {
+    var ls = (byNo[o.no] || []).sort(function (a, b) { return a.seq - b.seq; });
+    var use = R.p ? ls.filter(function (l) { return l.product === R.p; }) : ls, tq = 0, ta = 0;
+    use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); });
+    if (o.void !== '是') { sq += tq; sa += ta; cnt++; }
+    return '<tr class="click" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td>' + esc(o.no) + (o.void === '是' ? '<span class="tag x">作廢</span> <button class="btn small red" style="padding:3px 10px;font-size:14px" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')">🗑 刪除</button>' : '') + '</td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
+      esc(R.p ? R.p : ls.length ? ls[0].product + (ls.length > 1 ? ' 等' + ls.length + '項' : '') : '') + '</td><td class="num">' + fmt(tq) + '</td><td class="num">' + fmt(ta) + '</td></tr>';
+  });
+  $('r_sum').innerHTML = '<div>出貨單<b>' + cnt + ' 張</b></div><div>' + (R.p ? esc(R.p) + ' ' : '') + '數量<b>' + fmt(sq) + '</b></div><div>金額<b>' + fmt(sa) + '</b></div>';
+  $('r_list').innerHTML = '<div style="overflow-x:auto"><table class="list"><tr><th>單號</th><th>日期</th><th>客戶</th><th>品名</th><th class="num">數量</th><th class="num">金額</th></tr>' +
+    cells.slice(0, 300).join('') + '</table></div>' + (rows.length > 300 ? '<p class="hint">只顯示最新 300 張，請用上面的條件縮小範圍。</p>' : '') +
+    '<p class="hint">合計不含作廢的單。</p>';
+}
+
+/* ===================== 庫存：查詢＋直接修改（換盆・死苗・盤點・床位・日期） ===================== */
+var BULK = {}, BULK_DATE = '';
+function newFilter() { return { stage: '', type: '', all: false, q: '', y: '', ms: {}, p: '', o: '', from: '', to: '' }; }
+var SF = null;
+/* 庫存用的日期：目前階段的種植／換盆日期；還沒出瓶的用進貨日期 */
+function stockDate(s) { return rocDate(s.date) || rocDate(s.b.date) || ''; }
+function viewStock() {
+  SF = SF || newFilter();
+  if (!BULK_DATE) BULK_DATE = rocShow(todayRoc());
+  var f = SF;
+  var years = uniq(STOCK.map(function (s) { var d = stockDate(s); return d ? d.split('.')[0] : ''; })).sort(function (a, b) { return b - a; });
+  var dd = function (k, label, all, list) {
+    return '<div><label>' + label + '</label><select onchange="SF.' + k + '=this.value;renderStock()"><option value="">' + all + '</option>' +
+      list.map(function (v) { return '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></div>';
+  };
+  var chip = function (k, v, t) { return '<span class="chip' + (f[k] === v ? ' on' : '') + '" onclick="SF.' + k + '=' + JSON.stringify(v).replace(/"/g, '&quot;') + ';viewStock()">' + t + '</span>'; };
+  var mchips = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (m) {
+    var v = ('0' + m).slice(-2);
+    return '<span class="chip' + (f.ms[v] ? ' on' : '') + '" style="padding:6px 11px" onclick="SF.ms[\'' + v + '\']=!SF.ms[\'' + v + '\'];this.classList.toggle(\'on\');renderStock()">' + m + '月</span>';
+  }).join('');
+  $('app').innerHTML = '<h2>庫存</h2><div class="card" style="padding:12px 16px">' +
+    '<input id="s_q" placeholder="找：品名、批號、床位、客戶" value="' + esc(f.q) + '" oninput="SF.q=this.value;renderStock()">' +
+    '<div class="chips">' + chip('stage', '', '全部') + chip('stage', '小苗', '小苗') + chip('stage', '中苗', '中苗') + chip('stage', '大苗', '大苗') + chip('stage', '未出瓶', '未出瓶') +
+    '　' + chip('type', '', '自購＋代工') + chip('type', '自購', '自購') + chip('type', '代工', '代工') +
+    '　' + chip('all', false, '只看有庫存') + chip('all', true, '連賣完的也看') + '</div>' +
+    '<div class="row">' + dd('p', '品名', '全部品名', uniq(STOCK.map(function (s) { return s.b.product; }))) +
+    dd('o', '客戶（代工）', '全部客戶', uniq(STOCK.map(function (s) { return s.b.owner; }))) +
+    '<div><label>年（種植／換盆日期）</label><select onchange="SF.y=this.value;renderStock()"><option value="">全部年份</option>' +
+    years.map(function (y) { return '<option value="' + y + '"' + (f.y === y ? ' selected' : '') + '>' + y + ' 年</option>'; }).join('') + '</select></div>' +
+    '<div><label>換盆日期（表格裡換盆日期沒填的，用這天）</label><input value="' + esc(BULK_DATE) + '" oninput="BULK_DATE=this.value" onblur="this.value=rocShow(this.value);BULK_DATE=this.value;renderStock()"></div></div>' +
+    '<div class="row" style="align-items:flex-end"><div><label>跨年度：從</label><select onchange="SF.from=this.value;renderStock()"><option value="">最早</option>' +
+    years.slice().reverse().map(function (y) { return '<option value="' + y + '"' + (f.from === y ? ' selected' : '') + '>' + y + ' 年</option>'; }).join('') + '</select></div>' +
+    '<div><label>到</label><select onchange="SF.to=this.value;renderStock()"><option value="">現在</option>' +
+    years.slice().reverse().map(function (y) { return '<option value="' + y + '"' + (f.to === y ? ' selected' : '') + '>' + y + ' 年</option>'; }).join('') + '</select></div>' +
+    '<div class="hint" style="padding-bottom:10px">例：從 114 年 到 115 年＝兩年都列出來</div></div>' +
+    '<label>月（可以選好幾個，不選＝全部）</label><div class="chips" style="margin-top:2px">' + mchips +
+    '<button class="btn small" style="margin-left:8px" onclick="SF=newFilter();viewStock()">清除全部條件</button></div></div>' +
+    '<div id="s_sum" class="sum"></div>' +
+    '<p class="hint" style="margin:10px 0 4px">表格裡的格子都可以直接改。<b>剩餘數量</b>直接改成實際數到的＝盤點；<b>藍色格子</b>是還沒到的階段，出瓶／換盆時填日期和數量；死苗填在最右邊。改完按最下面「全部儲存」一次存好。點品名可以看那一批的詳細資料。</p>' +
+    '<div id="s_list"></div><div style="height:90px"></div>' +
+    '<div style="position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 16px;z-index:6"><div style="max-width:1500px;margin:0 auto;display:flex;gap:12px;align-items:center">' +
+    '<span id="bk_cnt" style="flex:1;font-size:18px"></span><button class="btn" onclick="if(bulkCount()&&!confirm(\'打的東西還沒存，確定要清掉？\'))return;BULK={};renderStock()">清掉重打</button><button class="btn pri" onclick="saveBulk()">💾 全部儲存</button></div></div>';
+  renderStock();
+}
+/* 庫存表格：按 Enter 跳到下一列同一欄（Shift+Enter 跳上一列） */
+document.addEventListener('keydown', function (e) {
+  var el = e.target;
+  if (e.key !== 'Enter' || e.isComposing || !el.getAttribute || !el.getAttribute('data-k') || !el.closest || !el.closest('table.gridnav')) return;
+  e.preventDefault();
+  if (el.onblur) el.onblur();
+  var k = el.getAttribute('data-k'), tr = el.closest('tr');
+  while ((tr = e.shiftKey ? tr.previousElementSibling : tr.nextElementSibling)) {
+    var nx = tr.querySelector('[data-k="' + k + '"]:not(select)');
+    if (nx) { nx.focus(); nx.select(); nx.scrollIntoView({ block: 'nearest' }); return; }
+  }
+  el.blur();
+});
+function stockRows() {
+  var f = SF, q = (f.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  var ms = Object.keys(f.ms).filter(function (k) { return f.ms[k]; });
+  return STOCK.filter(function (s) {
+    if (f.stage && s.stage !== f.stage) return false;
+    if (f.type && s.b.type !== f.type) return false;
+    if (!f.all && !(s.qty > 0 || s.stage === '未出瓶')) return false;
+    var d = stockDate(s).split('.');
+    if (f.y && d[0] !== f.y) return false;
+    if (ms.length && ms.indexOf(d[1]) < 0) return false;
+    if (f.from && num(d[0]) < num(f.from)) return false;
+    if (f.to && num(d[0]) > num(f.to)) return false;
+    if (f.p && s.b.product !== f.p) return false;
+    if (f.o && s.b.owner !== f.o) return false;
+    var hay = [s.b.product, s.b.no, s.b.beds, s.b.owner, s.b.vendor, s.spec, rocShow(s.date)].join(' ').toLowerCase();
+    return q.every(function (w) { return hay.indexOf(w) >= 0; });
+  }).sort(function (a, b) {   // 照日期由舊到新，同一天再照品名、批號
+    return (num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, ''))) || String(a.b.product).localeCompare(String(b.b.product)) || String(a.b.no).localeCompare(String(b.b.no));
+  });
+}
+function renderStock() {
+  var rows = stockRows();
+  var t = { '小苗': 0, '中苗': 0, '大苗': 0 };
+  rows.forEach(function (s) { if (s.qty > 0 && t[s.stage] !== undefined) t[s.stage] += s.qty; });
+  $('s_sum').innerHTML = ['小苗', '中苗', '大苗'].map(function (k) { return '<div>' + k + '<b>' + fmt(t[k]) + '</b></div>'; }).join('') + '<div>' + rows.length + ' 批<b>' + fmt(t['小苗'] + t['中苗'] + t['大苗']) + '</b></div>';
+  var I = function (no, k, w, val, mode, ph) {
+    return '<input data-k="' + k + '" style="width:' + w + 'px;padding:7px 8px;font-size:17px' + (mode === 'n' ? ';text-align:right' : '') + '"' + (mode === 'n' ? ' inputmode="numeric"' : '') + ' value="' + esc(val) + '"' +
+      (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' oninput="bulkSet(\'' + esc(no) + '\',\'' + k + '\',this.value)"' + (mode === 'd' ? ' onblur="if(rocDate(this.value))this.value=rocShow(this.value)"' : '') + '>';
+  };
+  var V = function (x, k, orig) { return x[k] !== undefined ? x[k] : orig; };
+  var SP = function (no, k, x, def) { return '<div class="hint sub">規格 ' + I(no, k, 52, V(x, k, def)).replace('padding:7px 8px;font-size:17px', 'padding:1px 4px;font-size:13px;height:22px') + '</div>'; };
+  var NEW = ' style="background:#eef4fb"';
+  var ph = rocShow(BULK_DATE);
+  $('s_list').innerHTML = '<div style="overflow-x:auto"><table class="list gridnav"><tr><th>品名</th><th>階段</th><th>床位</th><th class="num">剩餘數量</th>' +
+    '<th>小苗<br>種植日期</th><th class="num">出瓶數</th><th>中苗<br>換盆日期</th><th class="num">換盆數</th><th>大苗<br>換盆日期</th><th class="num">換盆數</th><th class="num">良率</th>' +
+    '<th style="background:#fdf1d8">死苗</th><th>結果</th></tr>' +
+    rows.slice(0, 400).map(function (s) {
+      var no = s.b.no, b = s.b, x = BULK[no] || {}, st = s.stage;
+      var notOut = st === '未出瓶';
+      // 小苗：種植日期＋出瓶數（未出瓶的：填了就是出瓶）
+      var c1 = notOut
+        ? '<td' + NEW + '>' + I(no, 'oD', 112, V(x, 'oD', ''), 'd', ph) + SP(no, 'spS', x, setting('小苗規格', '1.7')) + '</td><td' + NEW + '>' + I(no, 'oQ', 86, V(x, 'oQ', ''), 'n', '出瓶時填') + '</td>'
+        : '<td>' + (s.inS ? I(no, 'sDate', 112, V(x, 'sDate', rocShow(b.sDate)), 'd') + '<div class="hint sub">' + esc(b.sSpec) + ' 吋</div>' : '') + '</td>' +
+          '<td>' + (s.inS ? I(no, 'sQty', 86, V(x, 'sQty', b.sQty), 'n') : '') + '</td>';
+      // 中苗
+      var c2 = s.inM
+        ? '<td>' + I(no, 'mDate', 112, V(x, 'mDate', rocShow(b.mDate)), 'd') + '<div class="hint sub">' + esc(b.mSpec) + ' 吋</div></td><td>' + I(no, 'sRepot', 86, V(x, 'sRepot', b.sRepot), 'n') + '</td>'
+        : st === '小苗'
+          ? '<td' + NEW + '>' + I(no, 'rM', 112, V(x, 'rM', ''), 'd', ph) + SP(no, 'spM', x, setting('中苗規格', '2.8')) + '</td><td' + NEW + '>' + I(no, 'qM', 86, V(x, 'qM', ''), 'n', '換盆時填') + '</td>'
+          : '<td class="hint">—</td><td class="hint">—</td>';
+      // 大苗
+      var c3 = s.inL
+        ? '<td>' + I(no, 'lDate', 112, V(x, 'lDate', rocShow(b.lDate)), 'd') + '<div class="hint sub">' + esc(b.lSpec) + ' 吋</div></td><td>' + I(no, 'mRepot', 86, V(x, 'mRepot', b.mRepot), 'n') + '</td>'
+        : (st === '小苗' || st === '中苗')
+          ? '<td' + NEW + '>' + I(no, 'rL', 112, V(x, 'rL', ''), 'd', ph) + SP(no, 'spL', x, setting('大苗規格', '3.5')) + '</td><td' + NEW + '>' + I(no, 'qL', 86, V(x, 'qL', ''), 'n', '換盆時填') + '</td>'
+          : '<td class="hint">—</td><td class="hint">—</td>';
+      var yld = s.yieldAll !== null && s.yieldAll !== undefined ? (Math.round(s.yieldAll * 1000) / 10) + '%' : '';
+      return '<tr id="bkr' + esc(no) + '"' + (Object.keys(bulkDiff(no)).length ? ' style="background:#fffbe8"' : '') + '>' +
+        '<td><a href="#" onclick="go(\'batch\',\'' + esc(no) + '\');return false" style="color:inherit"><b>' + esc(b.product) + '</b></a><div class="hint" style="font-size:13px">' + esc(no) + '　' + esc(b.type) + (b.owner ? ' ' + esc(b.owner) : '') + '</div></td>' +
+        '<td>' + stageTag(st) + '<div class="hint" style="font-size:13px">' + esc(s.spec) + '</div></td>' +
+        '<td style="white-space:normal">' + bedBox(no, V(x, 'beds', b.beds || '')) + '</td>' +
+        '<td>' + (notOut ? '<span class="hint">未出瓶</span><div class="hint" style="font-size:13px">進貨 ' + esc(rocShow(b.date)) + '</div>' : I(no, 'actual', 96, V(x, 'actual', s.qty), 'n').replace('<input ', '<input title="數完實際剩幾株，直接改這格就是盤點" ') + '') + '</td>' +
+        c1 + c2 + c3 +
+        '<td class="num">' + yld + '</td>' +
+        '<td>' + (notOut ? '' : I(no, 'dead', 76, V(x, 'dead', ''), 'n')) + '</td>' +
+        '<td id="bkres' + esc(no) + '" style="white-space:normal;min-width:120px">' + bulkResult(s) + '</td></tr>';
+    }).join('') + '</table></div>' + (rows.length > 400 ? '<p class="hint">只顯示前 400 批，請用上面的條件縮小範圍。</p>' : rows.length ? '' : '<p class="hint">沒有符合的批次</p>');
+  [].forEach.call(document.querySelectorAll('#s_list .bedbox'), autoH);
+  bulkSum();
+}
+/* 床位：會自動換行、長高，全部看得到，不用拖（顯示時用不斷行的「-」，E9-23 不會被拆成兩行） */
+function bedBox(no, v) {
+  return '<textarea data-k="beds" rows="1" class="bedbox" oninput="autoH(this);bulkSet(\'' + esc(no) + '\',\'beds\',this.value.replace(/\u2011/g,\'-\'))">' + esc(String(v).replace(/-/g, '\u2011')) + '</textarea>';
+}
+function autoH(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
+/* 這一批在表格裡改了什麼（只算有改的） */
+function bulkDiff(no) {
+  var x = BULK[no] || {}, s = findStock(no), d = {};
+  if (!s) return d;
+  var filled = function (k) { return x[k] !== undefined && String(x[k]).trim() !== ''; };
+  if (filled('dead')) d.dead = x.dead;
+  if (filled('actual') && num(x.actual) !== s.qty) d.actual = x.actual;
+  ['qM', 'qL', 'rM', 'rL', 'oQ', 'oD'].forEach(function (k) { if (filled(k)) d[k] = x[k]; });
+  if (x.beds !== undefined && String(x.beds).trim() !== String(s.b.beds || '').trim()) d.beds = String(x.beds).trim();
+  ['sDate', 'mDate', 'lDate'].forEach(function (k) { if (x[k] !== undefined && rocDate(x[k]) !== rocDate(s.b[k])) d[k] = x[k]; });
+  ['sQty', 'sRepot', 'mRepot'].forEach(function (k) { if (x[k] !== undefined && String(x[k]).trim() !== '' && num(x[k]) !== num(s.b[k])) d[k] = x[k]; });
+  return d;
+}
+function bulkCount() { return Object.keys(BULK).filter(function (k) { return Object.keys(bulkDiff(k)).length; }).length; }
+function bulkSet(no, k, v) {
+  BULK[no] = BULK[no] || {};
+  BULK[no][k] = v;
+  var s = findStock(no), el = $('bkres' + no), tr = $('bkr' + no);
+  if (el) el.innerHTML = bulkResult(s);
+  if (tr) tr.style.background = Object.keys(bulkDiff(no)).length ? '#fffbe8' : '';
+  bulkSum();
+}
+function bulkResult(s) {
+  var x = BULK[s.b.no] || {}, d = bulkDiff(s.b.no), q = s.qty, parts = [], out = '';
+  if (d.beds !== undefined || d.sDate || d.mDate || d.lDate || d.sQty || d.sRepot || d.mRepot) parts.push('改資料');
+  if (d.oD !== undefined && d.oQ === undefined) parts.push('<span class="warn">請填出瓶數</span>');
+  if (d.rM !== undefined && d.qM === undefined) parts.push('<span class="warn">請填換盆數</span>');
+  if (d.rL !== undefined && d.qL === undefined) parts.push('<span class="warn">請填換盆數</span>');
+  if (d.oQ !== undefined) { out += '<div>→ 出瓶 小苗 <b>' + fmt(num(d.oQ)) + '</b></div>'; q = num(d.oQ); }
+  if (num(x.dead)) q -= num(x.dead);
+  if (d.actual !== undefined) { var a = num(x.actual); parts.push('盤點差 ' + fmt(q - a)); q = a; }
+  var step = function (name, r) {
+    var t = '→ ' + name + ' <b>' + fmt(r) + '</b>' + (q - r > 0 ? '<span class="hint">（損耗 ' + fmt(q - r) + '）</span>' : q - r < 0 ? '<span class="warn">（比剩的多 ' + fmt(r - q) + '）</span>' : '');
+    q = r; return '<div>' + t + '</div>';
+  };
+  if (num(x.qM) && s.stage === '小苗') out += step('中苗', num(x.qM));
+  if (num(x.qL)) {
+    if (s.stage === '小苗' && !num(x.qM)) parts.push('<span class="warn">要先換中苗</span>');
+    else out += step('大苗', num(x.qL));
+  }
+  if (!out && (num(x.dead) || d.actual !== undefined)) out = '→ 剩 <b' + (q < 0 ? ' class="warn"' : '') + '>' + fmt(q) + '</b>';
+  return out + (parts.length ? '<div class="hint">' + parts.join('、') + '</div>' : '');
+}
+function bulkSum() { var n = bulkCount(); if ($('bk_cnt')) $('bk_cnt').innerHTML = n ? '已經改了 <b>' + n + '</b> 批' : '<span class="hint">還沒改任何東西</span>'; }
+function saveBulk() {
+  var items = [], bad = [], c = { '改資料': 0, '出瓶': 0, '死苗': 0, '盤點': 0, '換盆': 0 };
+  var okDate = function (v) { return /^\d+\.\d\d\.\d\d$/.test(rocDate(v)); };
+  Object.keys(BULK).forEach(function (no) {
+    var x = BULK[no], d = bulkDiff(no), s = findStock(no); if (!s || !Object.keys(d).length) return;
+    var who = s.b.product + '（' + no + '）';
+    var ed = {}, hasEd = false;
+    if (d.beds !== undefined) { ed.beds = d.beds; hasEd = true; }
+    ['sDate', 'mDate', 'lDate'].forEach(function (k) { if (d[k] !== undefined) { if (!okDate(d[k])) bad.push(who + ' 日期看不懂：' + d[k]); ed[k] = rocDate(d[k]); hasEd = true; } });
+    ['sQty', 'sRepot', 'mRepot'].forEach(function (k) { if (d[k] !== undefined) { if (num(d[k]) <= 0) bad.push(who + ' 數量不對：' + d[k]); ed[k] = num(d[k]); hasEd = true; } });
+    if (hasEd) { ed.no = no; ed.action = '修改'; items.push(ed); c['改資料']++; }
+    if (d.oD !== undefined && d.oQ === undefined) bad.push(who + ' 填了種植日期，請也填出瓶數');
+    if (d.oQ !== undefined) {
+      var od = d.oD !== undefined ? d.oD : BULK_DATE;
+      if (num(d.oQ) <= 0) bad.push(who + ' 出瓶數不對');
+      else if (!okDate(od)) bad.push(who + ' 種植日期看不懂');
+      else { items.push({ no: no, action: '出瓶', qty: num(d.oQ), spec: String(x.spS || setting('小苗規格', '1.7')).trim(), date: rocDate(od) }); c['出瓶']++; }
+    }
+    if (d.dead !== undefined) { if (num(d.dead) <= 0) bad.push(who + ' 死苗數字不對'); else { items.push({ no: no, action: '死苗', qty: num(d.dead) }); c['死苗']++; } }
+    if (d.actual !== undefined) { if (isNaN(Number(String(d.actual).replace(/,/g, ''))) || num(d.actual) < 0) bad.push(who + ' 剩餘數量不對'); else { items.push({ no: no, action: '盤點', actual: num(d.actual) }); c['盤點']++; } }
+    [['qM', 'rM', 'spM', '中苗', '中苗規格', '2.8'], ['qL', 'rL', 'spL', '大苗', '大苗規格', '3.5']].forEach(function (f) {
+      var q = d[f[0]], rdv = d[f[1]];
+      if (rdv !== undefined && q === undefined) { bad.push(who + ' 填了' + f[3] + '換盆日期，請也填換盆數'); return; }
+      if (q === undefined) return;
+      if (f[3] === '大苗' && s.stage === '小苗' && d.qM === undefined) { bad.push(who + ' 小苗要先換中苗，才能換大苗'); return; }
+      var rd = rdv !== undefined ? rdv : BULK_DATE;
+      if (num(q) <= 0) bad.push(who + ' ' + f[3] + '換盆數不對');
+      else if (!okDate(rd)) bad.push(who + ' ' + f[3] + '換盆日期看不懂');
+      else { items.push({ no: no, action: '換盆', qty: num(q), spec: String(x[f[2]] || setting(f[4], f[5])).trim(), date: rocDate(rd) }); c['換盆']++; }
+    });
+  });
+  if (bad.length) { alert(bad.join('\n')); return; }
+  if (!items.length) { alert('還沒改任何東西'); return; }
+  if (!confirm('要一起儲存 ' + bulkCount() + ' 批：\n' + Object.keys(c).filter(function (k) { return c[k]; }).map(function (k) { return k + ' ' + c[k] + ' 筆'; }).join('、') + '\n\n確定？')) return;
+  busy(true);
+  call('apiBatchBulk', JSON.stringify(items)).then(function (j) {
+    var r = JSON.parse(j); setData(r.d); BULK = {};
+    busy(false); toast('已儲存 ' + r.r + ' 批 ✔', 3500); renderStock();
+  }).catch(fail);
+}
+
+/* ===================== 一個批次：按鈕做事 ===================== */
+function findStock(no) { return STOCK.filter(function (x) { return String(x.b.no) === String(no); })[0]; }
+function viewBatch(no) {
+  var s = findStock(no);
+  if (!s) { go('stock'); return; }
+  var b = s.b;
+  var next = { '未出瓶': ['出瓶', '出瓶（變小苗）', '小苗規格', '1.7'], '小苗': ['換盆', '換盆成中苗', '中苗規格', '2.8'], '中苗': ['換盆', '換盆成大苗', '大苗規格', '3.5'] }[s.stage];
+  var h = '<h2>' + esc(b.product) + '　' + stageTag(s.stage) + '</h2>' +
+    '<div class="card"><div style="font-size:30px;font-weight:800">' + (s.stage === '未出瓶' ? '還沒出瓶' : '現在剩 ' + fmt(s.qty) + ' 株') + '</div>' +
+    '<div class="kv" style="margin-top:10px"><div>批號</div><div>' + esc(b.no) + '</div><div>目前規格</div><div>' + esc(s.spec) + '</div><div>種植／換盆日期</div><div>' + esc(rocShow(s.date)) + '</div>' +
+    '<div>型態</div><div>' + esc(b.type) + (b.owner ? '（' + esc(b.owner) + '）' : '') + '</div><div>床位</div><div>' + esc(b.beds) + '</div><div>進貨</div><div>' + esc(rocShow(b.date)) + '　' + esc(b.vendor) + '　' + fmt(b.flaskQty) + ' 株</div>' +
+    (b.note ? '<div>備註</div><div>' + esc(b.note) + '</div>' : '') + '</div></div>' +
+    '<div class="card"><h3>要做什麼？</h3><div class="bar">' +
+    (next ? '<button class="btn pri" onclick="actForm(\'' + next[0] + '\')">🌱 ' + next[1] + '</button>' : '') +
+    (s.stage !== '未出瓶' ? '<button class="btn" onclick="actForm(\'死苗\')">🥀 死苗</button><button class="btn" onclick="actForm(\'盤點\')">🔢 盤點（數完實際剩幾株）</button>' : '') +
+    '<button class="btn" onclick="go(\'batchForm\',\'' + esc(b.no) + '\')">✏️ 修改資料</button></div><div id="act"></div></div>' +
+    '<div class="card"><h3>各階段</h3><table class="stages"><tr><th></th><th>規格</th><th>日期</th><th>進來</th><th>出貨</th><th>損耗</th><th>換盆出去</th></tr>' +
+    stRow('小苗', b.sSpec, b.sDate, s.inS, s.shipS, s.lossS, b.sRepot) + stRow('中苗', b.mSpec, b.mDate, s.inM, s.shipM, s.lossM, b.mRepot) + stRow('大苗', b.lSpec, b.lDate, s.inL, s.shipL, s.lossL, b.lRepot) +
+    '</table>' + (s.yieldAll !== null ? '<p class="hint">總育成率 ' + Math.round(s.yieldAll * 1000) / 10 + '%</p>' : '') + '</div>';
+  $('app').innerHTML = h;
+  VIEW.next = next;
+}
+function stRow(t, sp, d, i, sh, lo, rp) {
+  if (!i) return '<tr><th>' + t + '</th><td colspan="6" class="hint">—</td></tr>';
+  return '<tr><th>' + t + '</th><td>' + esc(sp) + '</td><td>' + esc(rocShow(d)) + '</td><td>' + fmt(i) + '</td><td>' + fmt(sh) + '</td><td>' + fmt(lo) + '</td><td>' + (num(rp) ? fmt(rp) : '') + '</td></tr>';
+}
+function actForm(a) {
+  var s = findStock(VIEW.arg), n = VIEW.next, h = '';
+  if (a === '出瓶' || a === '換盆') {
+    h = '<div class="row"><div><label>' + (a === '出瓶' ? '出瓶數量（株）' : '換盆數量（株）') + '</label><input id="a_qty" inputmode="numeric" oninput="actHint()"></div>' +
+      '<div><label>' + n[2] + '</label><input id="a_spec" value="' + esc(setting(n[2], n[3])) + '"></div>' +
+      '<div><label>日期（可以打 1151210）</label><input id="a_date" value="' + esc(rocShow(todayRoc())) + '" onblur="this.value=rocShow(this.value)"></div></div>';
+  } else if (a === '死苗') {
+    h = '<label>死了幾株</label><input id="a_qty" inputmode="numeric" oninput="actHint()">';
+  } else {
+    h = '<label>數完實際剩幾株</label><input id="a_actual" inputmode="numeric" oninput="actHint()">';
+  }
+  $('act').innerHTML = '<div class="line" style="margin-top:12px"><h3>' + a + '</h3>' + h + '<p id="a_hint" class="hint"></p><div class="bar"><button class="btn pri" onclick="doAct(\'' + a + '\')">確定</button><button class="btn" onclick="$(\'act\').innerHTML=\'\'">取消</button></div></div>';
+  VIEW.act = a; actHint();
+  var f = $('a_qty') || $('a_actual'); if (f) f.focus();
+}
+function actHint() {
+  var s = findStock(VIEW.arg), a = VIEW.act, el = $('a_hint'); if (!el) return;
+  var q = $('a_qty') ? num($('a_qty').value) : 0;
+  if (a === '換盆' && q) {
+    var diff = s.qty - q;
+    el.innerHTML = s.stage + '現在剩 ' + fmt(s.qty) + ' 株，換盆 ' + fmt(q) + ' 株 → 變成' + (s.stage === '小苗' ? '中苗' : '大苗') + ' ' + fmt(q) + ' 株' +
+      (diff > 0 ? '，沒換到的 ' + fmt(diff) + ' 株會算' + s.stage + '損耗。' : diff < 0 ? '（比原本多 ' + fmt(-diff) + ' 株，請確認數字）' : '。');
+  } else if (a === '死苗' && q) el.innerHTML = '死苗後剩 ' + fmt(s.qty - q) + ' 株';
+  else if (a === '盤點' && $('a_actual').value !== '') { var act = num($('a_actual').value); el.innerHTML = '系統原本 ' + fmt(s.qty) + ' 株，實際 ' + fmt(act) + ' 株，差 ' + fmt(s.qty - act) + ' 株會記成損耗。'; }
+  else el.innerHTML = '';
+}
+function doAct(a) {
+  var p = {};
+  if ($('a_qty')) p.qty = $('a_qty').value;
+  if ($('a_spec')) p.spec = $('a_spec').value;
+  if ($('a_date')) { p.date = rocDate($('a_date').value); if (!/^\d+\.\d\d\.\d\d$/.test(p.date)) { alert('日期看不懂'); return; } }
+  if ($('a_actual')) p.actual = $('a_actual').value;
+  if (a !== '盤點' && !num(p.qty)) { alert('請打數量'); return; }
+  if (a === '盤點' && p.actual === '') { alert('請打實際數量'); return; }
+  saveThen(call('apiBatchAction', VIEW.arg, a, JSON.stringify(p)), a + '完成 ✔', 'batch', VIEW.arg);
+}
+
+/* ===================== 進貨：表格一次打很多批 ===================== */
+var IN = null;
+function newIntake() {
+  var r = []; for (var i = 0; i < 10; i++) r.push({});
+  return { def: { date: rocShow(todayRoc()), vendor: '', type: '自購', owner: '', inSpec: '瓶苗', sSpec: setting('小苗規格', '1.7'), per: setting('每瓶株數', '15') }, rows: r, done: null };
+}
+/* 瓶數：打 358 → 358 × 每瓶株數；也可以打 358*15 或 200*14+10*15 */
+function flaskValue(t) {
+  t = String(t || '').replace(/\s/g, '').replace(/[x×X＊]/g, '*');
+  if (/^\d+$/.test(t)) return Number(t) * (num(IN && IN.def.per) || 15);
+  if (!/^[\d.]+\*[\d.]+(\+[\d.]+\*[\d.]+)*$/.test(t)) return null;
+  return t.split('+').reduce(function (s, p) { var a = p.split('*'); return s + Number(a[0]) * Number(a[1]); }, 0);
+}
+function inVal(r, k) { var v = r[k]; return (v === undefined || String(v).trim() === '') && IN.def[k] !== undefined ? IN.def[k] : v; }
+function viewIntake() {
+  IN = IN || newIntake();
+  var d = IN.def;
+  var prods = uniq(DATA.batches.map(function (b) { return b.product; })), vendors = uniq(DATA.batches.map(function (b) { return b.vendor; }));
+  var owners = uniq(DATA.batches.map(function (b) { return b.owner; }).concat(DATA.customers.map(function (c) { return c.name; })));
+  var D = function (k, t, extra) { return '<div><label>' + t + '</label><input value="' + esc(d[k]) + '" oninput="IN.def.' + k + '=this.value;intakeNos()"' + (extra || '') + '></div>'; };
+  $('app').innerHTML = '<h2>進貨（一次打很多批）</h2>' +
+    (IN.done ? '<div class="card" style="border-color:var(--g);background:var(--g2)"><b class="ok">✔ 已新增 ' + IN.done.length + ' 批：</b>' + IN.done.map(esc).join('、') + '</div>' : '') +
+    '<div class="card"><h3>這次共同的資料（下面表格空白的，就用這裡的）</h3><div class="row">' +
+    D('date', '進貨日期', ' onblur="this.value=rocShow(this.value);IN.def.date=this.value;intakeNos()"') + D('vendor', '進貨廠商', ' list="dl_v"') +
+    '<div><label>型態</label><select onchange="IN.def.type=this.value;renderIntake()"><option' + (d.type === '自購' ? ' selected' : '') + '>自購</option><option' + (d.type === '代工' ? ' selected' : '') + '>代工</option></select></div>' +
+    D('owner', '客戶（代工的話）', ' list="dl_o"') + '<div><label>一瓶幾株</label><input inputmode="numeric" value="' + esc(d.per) + '" oninput="IN.def.per=this.value;intakeReflask()"></div>' + D('inSpec', '進貨規格') + D('sSpec', '小苗規格') + '</div></div>' +
+    '<p class="hint">一列一批。品號一定要打，其他空白就用上面的。<b>瓶數</b>打 358，進貨數量自動算 358×' + esc(d.per) + '；有例外直接改進貨數量（或瓶數打 200*14+10*15）。已經出瓶的，填種植日期和小苗數量。按 Enter 跳到下一列。</p>' +
+    '<div id="in_list"></div>' +
+    '<div class="bar"><button class="btn" onclick="for(var i=0;i<10;i++)IN.rows.push({});renderIntake()">＋ 再加 10 列</button></div>' +
+    '<button class="btn pri big" onclick="saveIntake()">💾 全部儲存</button>' +
+    '<datalist id="dl_p">' + prods.map(opt).join('') + '</datalist><datalist id="dl_v">' + vendors.map(opt).join('') + '</datalist><datalist id="dl_o">' + owners.map(opt).join('') + '</datalist>';
+  renderIntake();
+}
+function renderIntake() {
+  var I = function (i, k, w, extra) {
+    var r = IN.rows[i], ph = IN.def[k] !== undefined && String(IN.def[k]) !== '' ? ' placeholder="' + esc(IN.def[k]) + '"' : '';
+    return '<input data-k="' + k + '" id="in_' + k + i + '" style="width:' + w + 'px;padding:7px 8px;font-size:17px" value="' + esc(r[k] === undefined ? '' : r[k]) + '"' + ph +
+      ' oninput="inSet(' + i + ',\'' + k + '\',this.value)"' + (extra || '') + '>';
+  };
+  var dt = ' onblur="if(rocDate(this.value))this.value=rocShow(this.value)"';
+  $('in_list').innerHTML = '<div style="overflow-x:auto"><table class="list gridnav"><tr><th>#</th><th>批號（自動）</th><th>品號 *</th><th>瓶數</th><th>進貨數量</th><th>床位</th><th>進貨日期</th><th>進貨廠商</th><th>型態</th><th>客戶（代工）</th>' +
+    '<th style="background:#fdf1d8">種植日期</th><th style="background:#fdf1d8">小苗數量</th><th>備註</th></tr>' +
+    IN.rows.map(function (r, i) {
+      return '<tr><td class="hint">' + (i + 1) + '</td><td id="in_no' + i + '" class="hint" style="min-width:80px"></td>' +
+        '<td>' + I(i, 'product', 130, ' list="dl_p" autocomplete="off"') + '</td><td>' + I(i, 'flaskText', 110) + '</td><td>' + I(i, 'flaskQty', 90, ' inputmode="numeric"') + '</td>' +
+        '<td>' + I(i, 'beds', 110) + '</td><td>' + I(i, 'date', 110, dt) + '</td><td>' + I(i, 'vendor', 90, ' list="dl_v"') + '</td>' +
+        '<td><select data-k="type" style="width:84px;padding:7px 4px;font-size:16px" onchange="inSet(' + i + ',\'type\',this.value)"><option value="">' + esc(IN.def.type) + '</option><option' + (r.type === '自購' ? ' selected' : '') + '>自購</option><option' + (r.type === '代工' ? ' selected' : '') + '>代工</option></select></td>' +
+        '<td>' + I(i, 'owner', 100, ' list="dl_o"') + '</td><td>' + I(i, 'sDate', 110, dt) + '</td><td>' + I(i, 'sQty', 90, ' inputmode="numeric"') + '</td><td>' + I(i, 'note', 120) + '</td></tr>';
+    }).join('') + '</table></div>';
+  intakeNos();
+}
+/* 改了「一瓶幾株」：還沒手動改過數量的列重新算 */
+function intakeReflask() {
+  IN.rows.forEach(function (r, i) { var q = flaskValue(r.flaskText); if (q !== null && /^\d+$/.test(String(r.flaskText).trim())) { r.flaskQty = q; var el = $('in_flaskQty' + i); if (el) el.value = q; } });
+}
+function inSet(i, k, v) {
+  var r = IN.rows[i]; r[k] = v;
+  if (k === 'flaskText') { var q = flaskValue(v); if (q !== null) { r.flaskQty = q; $('in_flaskQty' + i).value = q; } else if (!String(v).trim()) { r.flaskQty = ''; $('in_flaskQty' + i).value = ''; } }
+  if (k === 'product' || k === 'date') intakeNos();
+}
+/* 預覽批號：照順序接著編 */
+function intakeNos() {
+  if (!IN) return;
+  var list = DATA.batches.slice();
+  IN.rows.forEach(function (r, i) {
+    var el = $('in_no' + i); if (!el) return;
+    if (!String(r.product || '').trim()) { el.textContent = ''; return; }
+    var d = rocDate(inVal(r, 'date'));
+    if (!/^\d+\.\d\d\.\d\d$/.test(d)) { el.innerHTML = '<span class="warn">日期?</span>'; return; }
+    var no = nextBatchNo(list, d); list.push({ no: no }); el.textContent = no;
+  });
+}
+function saveIntake() {
+  var send = [], bad = [];
+  IN.rows.forEach(function (r, i) {
+    if (!String(r.product || '').trim()) {
+      if (['flaskText', 'flaskQty', 'beds', 'sQty', 'sDate', 'note'].some(function (k) { return String(r[k] || '').trim(); })) bad.push('第 ' + (i + 1) + ' 列沒有打品號');
+      return;
+    }
+    var b = { no: '', product: String(r.product).trim() };
+    ['date', 'vendor', 'type', 'owner', 'inSpec', 'sSpec'].forEach(function (k) { b[k] = inVal(r, k) || ''; });
+    ['flaskText', 'flaskQty', 'beds', 'sDate', 'sQty', 'note'].forEach(function (k) { b[k] = r[k] === undefined ? '' : String(r[k]).trim(); });
+    if (/^\d+$/.test(b.flaskText)) b.flaskText = b.flaskText + '*' + (num(IN.def.per) || 15);
+    if (!/^\d+\.\d\d\.\d\d$/.test(rocDate(b.date))) bad.push('第 ' + (i + 1) + ' 列進貨日期看不懂');
+    if (num(b.sQty) && !b.sDate) bad.push('第 ' + (i + 1) + ' 列有小苗數量，請填種植日期');
+    if (b.sDate && !/^\d+\.\d\d\.\d\d$/.test(rocDate(b.sDate))) bad.push('第 ' + (i + 1) + ' 列種植日期看不懂');
+    if (!num(b.sQty)) { b.sQty = ''; b.sDate = ''; }
+    send.push(b);
+  });
+  if (bad.length) { alert(bad.join('\n')); return; }
+  if (!send.length) { alert('還沒打任何一批'); return; }
+  if (!confirm('要新增 ' + send.length + ' 批進貨，確定？')) return;
+  busy(true);
+  call('apiSaveBatches', JSON.stringify(send)).then(function (j) {
+    var x = JSON.parse(j); setData(x.d);
+    IN = newIntake(); IN.done = x.r;
+    busy(false); toast('已新增 ' + x.r.length + ' 批 ✔', 3500); viewIntake();
+  }).catch(fail);
+}
+
+/* ===================== 進貨（新增）／修改批次 ===================== */
+var BF = null;
+function viewBatchForm(no) {
+  var isNew = !no;
+  if (isNew) {
+    var d = todayRoc();
+    BF = { no: nextBatchNo(DATA.batches, d), date: rocShow(d), product: '', inSpec: '瓶苗', flaskText: '', flaskQty: '', vendor: '', type: '自購', owner: '', beds: '', note: '',
+           sSpec: setting('小苗規格', '1.7'), sDate: '', sQty: '' };
+  } else BF = JSON.parse(JSON.stringify(findStock(no).b));
+  var prods = uniq(DATA.batches.map(function (b) { return b.product; })), vendors = uniq(DATA.batches.map(function (b) { return b.vendor; }));
+  var owners = uniq(DATA.batches.map(function (b) { return b.owner; }).concat(DATA.customers.map(function (c) { return c.name; })));
+  var f = function (k, t, extra) { return '<div><label>' + t + '</label><input value="' + esc(k.indexOf('Date') >= 0 || k === 'date' ? rocShow(BF[k]) : BF[k]) + '" oninput="BF.' + k + '=this.value' + (k === 'flaskText' ? ';flaskCalc()' : '') + '"' + (extra || '') + '></div>'; };
+  var h = '<h2>' + (isNew ? '進貨（新的一批）' : '修改批次 ' + esc(no)) + '</h2><div class="card"><div class="row">' +
+    f('no', '批號（自動編，可改）', isNew ? '' : ' disabled') + f('date', '進貨日期') + f('product', '品號', ' list="dl_p"') + f('inSpec', '進貨規格') + '</div>' +
+    '<div class="row">' + f('flaskText', '瓶數算式（例 358*15）') + f('flaskQty', '進貨數量（株）', ' id="bf_fq" inputmode="numeric"') + f('vendor', '進貨廠商', ' list="dl_v"') + f('beds', '床位') + '</div>' +
+    '<label>型態</label><div class="chips"><span class="chip' + (BF.type === '自購' ? ' on' : '') + '" onclick="BF.type=\'自購\';this.classList.add(\'on\');this.nextSibling.classList.remove(\'on\')">自購</span><span class="chip' + (BF.type === '代工' ? ' on' : '') + '" onclick="BF.type=\'代工\';this.classList.add(\'on\');this.previousSibling.classList.remove(\'on\')">代工</span></div>' +
+    '<div class="row">' + f('owner', '客戶（代工的話填誰的）', ' list="dl_o"') + f('note', '備註') + '</div></div>' +
+    '<div class="card"><h3>出瓶（已經出瓶才填；還沒出瓶就空白，之後再按「出瓶」）</h3><div class="row">' + f('sSpec', '小苗規格') + f('sDate', '種植日期') + f('sQty', '小苗數量（株）', ' inputmode="numeric"') + '</div></div>';
+  if (!isNew) {
+    h += '<details class="card"><summary style="cursor:pointer;font-size:18px">進階：各階段數字（打錯才需要改）</summary><div class="row">' +
+      f('sRepot', '小苗換盆數量') + f('mSpec', '中苗規格') + f('mDate', '中苗日期') + f('mRepot', '中苗換盆數量') + '</div><div class="row">' +
+      f('lSpec', '大苗規格') + f('lDate', '大苗日期') + f('lRepot', '大苗換盆數量') + f('outQty', '已出瓶數量') + '</div><div class="row">' +
+      f('loss', '盤點損耗（目前階段）') + f('sOld', '小苗舊資料出貨') + f('mOld', '中苗舊資料出貨') + f('lOld', '大苗舊資料出貨') + '</div></details>';
+  }
+  h += '<datalist id="dl_p">' + prods.map(opt).join('') + '</datalist><datalist id="dl_v">' + vendors.map(opt).join('') + '</datalist><datalist id="dl_o">' + owners.map(opt).join('') + '</datalist>' +
+    '<button class="btn pri big" onclick="saveBatch(' + isNew + ')">💾 儲存</button><div class="bar"><button class="btn" onclick="history.length;go(\'' + (isNew ? 'home' : 'batch') + '\',' + (isNew ? 'null' : '\'' + esc(no) + '\'') + ')">取消</button></div>';
+  $('app').innerHTML = h;
+}
+function opt(v) { return '<option value="' + esc(v) + '">'; }
+function uniq(a) { var o = {}; a.forEach(function (x) { if (x) o[x] = 1; }); return Object.keys(o).sort(); }
+function flaskCalc() {
+  var t = String(BF.flaskText || '').replace(/\s/g, '').replace(/[x×X]/g, '*');
+  if (!/^[\d.]+\*[\d.]+(\+[\d.]+\*[\d.]+)*$/.test(t)) return;
+  var v = t.split('+').reduce(function (s, p) { var a = p.split('*'); return s + Number(a[0]) * Number(a[1]); }, 0);
+  BF.flaskQty = v; if ($('bf_fq')) $('bf_fq').value = v;
+}
+function saveBatch(isNew) {
+  if (!BF.product) { alert('請打品號'); return; }
+  if (!rocDate(BF.date) || !/^\d+\.\d\d\.\d\d$/.test(rocDate(BF.date))) { alert('進貨日期看不懂'); return; }
+  if (num(BF.sQty) && !BF.sDate) { alert('有小苗數量，請填種植日期'); return; }
+  if (isNew && num(BF.sQty) && !BF.outQty) BF.outQty = BF.sQty;
+  var send = JSON.parse(JSON.stringify(BF)); delete send._row;
+  saveThen(call('apiSaveBatch', JSON.stringify(send), isNew), isNew ? '進貨已儲存 ✔' : '已修改 ✔', 'batch', function (no) { return no; });
+}
+
+/* ===================== 客戶 ===================== */
+function viewCustomers() {
+  $('app').innerHTML = '<h2>客戶</h2><div class="bar"><button class="btn pri" onclick="go(\'customer\')">＋ 新增客戶</button></div><div class="card" style="padding:0 8px">' +
+    DATA.customers.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (c) {
+      return '<div class="item" onclick="go(\'customer\',' + JSON.stringify(c.name).replace(/"/g, '&quot;') + ')"><div class="main"><b>' + esc(c.name) + '</b><div class="hint">' + esc(c.address) + '　' + esc(c.phone) + '</div></div></div>';
+    }).join('') + '</div>';
+}
+var CF = null;
+function viewCustomer(name) {
+  CF = name ? JSON.parse(JSON.stringify(DATA.customers.filter(function (c) { return c.name === name; })[0])) : { name: '', address: '', phone: '', contact: setting('聯絡人'), taxId: '', area: setting('出貨區域'), note: '' };
+  var f = function (k, t) { return '<div><label>' + t + '</label><input value="' + esc(CF[k]) + '" oninput="CF.' + k + '=this.value"></div>'; };
+  $('app').innerHTML = '<h2>' + (name ? '修改客戶' : '新增客戶') + '</h2><div class="card"><div class="row">' + f('name', '客戶名稱') + f('phone', '電話') + '</div><div class="row">' + f('address', '收貨地址') + '</div><div class="row">' +
+    f('contact', '聯絡人') + f('taxId', '統一編號') + f('area', '出貨區域') + f('note', '備註') + '</div></div>' +
+    '<button class="btn pri big" onclick="saveCust(' + (name ? JSON.stringify(name).replace(/"/g, '&quot;') : 'null') + ')">💾 儲存</button><div class="bar"><button class="btn" onclick="go(\'customers\')">取消</button></div>';
+}
+function saveCust(oldName) {
+  if (!CF.name) { alert('請打客戶名稱'); return; }
+  var send = JSON.parse(JSON.stringify(CF)); delete send._row;
+  saveThen(call('apiSaveCustomer', JSON.stringify(send), oldName || ''), '客戶已儲存 ✔', 'customers');
+}
+
+start();
+</script>
+</body>
+</html>
