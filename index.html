@@ -220,11 +220,13 @@ function rocToDate(t) {
   return new Date(Number(a[0]) + 1911, Number(a[1]) - 1, Number(a[2]));
 }
 function priceFor(prices, stage, spec, type, owner) {
-  var best = null;
+  var best = null, bs = -1;
   (prices || []).forEach(function (p) {
-    if (p.stage !== stage || String(p.spec) !== String(spec) || p.type !== type) return;
+    if (p.stage !== stage || p.type !== type) return;
+    if (String(p.spec || '') !== '' && String(p.spec) !== String(spec)) return;
     if (p.owner && p.owner !== owner) return;
-    if (!best || (p.owner && !best.owner)) best = p;
+    var sc = (String(p.spec || '') !== '' ? 2 : 0) + (p.owner ? 1 : 0);
+    if (sc > bs) { best = p; bs = sc; }
   });
   return best;
 }
@@ -237,8 +239,12 @@ function calcValue(stock, prices, today) {
     var d = rocToDate(raw ? s.b.date : s.date), m = d ? Math.max(0, (now - d) / 86400000 / 30.44) : 0;
     var p = priceFor(prices, s.stage, spec, type, s.b.owner), unit = null;
     if (p) {
-      var mx = num(p.months), full = p.full !== '' && p.full !== undefined && p.full !== null ? num(p.full) : num(p.base) + num(p.monthly) * mx;
-      unit = (mx && m >= mx) || !num(p.monthly) ? (mx ? full : num(p.base)) : num(p.base) + num(p.monthly) * m;
+      // 起始＋每月×月數；到「最多月數」或加到「滿月價」就停住，不再往上加
+      var mx = num(p.months), hasFull = p.full !== '' && p.full !== undefined && p.full !== null;
+      var full = hasFull ? num(p.full) : num(p.base) + num(p.monthly) * mx;
+      unit = num(p.base) + num(p.monthly) * (mx ? Math.min(m, mx) : m);
+      if (mx && m >= mx) unit = full;
+      if (hasFull && num(p.monthly) > 0) unit = Math.min(unit, full);
       unit = Math.round(unit * 100) / 100;
     }
     var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '' };
