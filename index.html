@@ -94,6 +94,7 @@
   table.gridnav tr:first-child > :first-child { z-index: 4; }
   /* 表格自己捲動：往下捲時，標題列固定在上面 */
   .gridwrap { overflow: auto; max-height: calc(var(--vh, 100vh) - 150px); border-bottom: 1px solid var(--line); }
+  table.gridnav tr.sel > td, table.gridnav tr.sel > td:first-child { background: #e8f0fb !important; }
   table.gridnav th { position: sticky; top: 0; z-index: 3; background: var(--g2); }
   .form .lab { display: inline-block; width: 4.8em; text-align: justify; text-align-last: justify; white-space: nowrap; }
   .form td.labL, .form td.labR { overflow: hidden; font-size: 11.5pt; white-space: nowrap; }
@@ -736,6 +737,7 @@ function viewStock() {
     '<button class="btn small" style="margin-left:8px" onclick="SF=newFilter();viewStock()">清除全部條件</button></div></div>' +
     '<div id="s_sum" class="sum"></div>' +
     '<p class="hint" style="margin:10px 0 4px">表格裡的格子都可以直接改。<b>剩餘數量</b>直接改成實際數到的＝盤點；<b>藍色格子</b>是還沒到的階段，出瓶／換盆時填日期和數量；死苗填在最右邊。改完按最下面「全部儲存」一次存好。點品名可以看那一批的詳細資料。</p>' +
+    '<div id="selBar" class="card" style="display:none;background:#e8f0fb;border-color:#9bb8e0;padding:10px 14px;margin:6px 0;font-size:17px"></div>' +
     '<div id="s_list"></div><div style="height:90px"></div>' +
     '<div style="position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 16px;z-index:6"><div style="max-width:1500px;margin:0 auto;display:flex;gap:12px;align-items:center">' +
     '<span id="bk_cnt" style="flex:1;font-size:18px"></span><button class="btn" onclick="if(bulkCount()&&!confirm(\'打的東西還沒存，確定要清掉？\'))return;BULK={};renderStock()">清掉重打</button><button class="btn pri" onclick="saveBulk()">💾 全部儲存</button></div></div>';
@@ -787,7 +789,7 @@ function renderStock() {
   var SP = function (no, k, x, def) { return '<div class="hint sub">規格 ' + I(no, k, 52, V(x, k, def)).replace('padding:7px 8px;font-size:17px', 'padding:1px 4px;font-size:13px;height:22px') + '</div>'; };
   var NEW = ' style="background:#eef4fb"';
   var ph = rocShow(BULK_DATE);
-  $('s_list').innerHTML = '<div class="gridwrap"><table class="list gridnav"><tr><th>品名</th><th>階段</th><th>床位</th><th class="num">剩餘數量</th>' +
+  $('s_list').innerHTML = '<div class="gridwrap"><table class="list gridnav"><tr><th><label style="display:flex;gap:6px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" id="selAll" style="width:20px;height:20px" onclick="selAll(this.checked)" title="全部勾選"' + (rows.length && rows.slice(0, 400).every(function (s) { return SEL[s.b.no]; }) ? ' checked' : '') + '>品名</label></th><th>階段</th><th>床位</th><th class="num">剩餘數量</th>' +
     '<th>小苗<br>種植日期</th><th class="num">出瓶數</th><th>中苗<br>換盆日期</th><th class="num">換盆數</th><th>大苗<br>換盆日期</th><th class="num">換盆數</th><th class="num">良率</th>' +
     '<th style="background:#fdf1d8">死苗</th><th>結果</th></tr>' +
     rows.slice(0, 400).map(function (s) {
@@ -811,8 +813,8 @@ function renderStock() {
           ? '<td' + NEW + '>' + I(no, 'rL', 112, V(x, 'rL', ''), 'd', ph) + SP(no, 'spL', x, setting('大苗規格', '3.5')) + '</td><td' + NEW + '>' + I(no, 'qL', 86, V(x, 'qL', ''), 'n', '換盆時填') + '</td>'
           : '<td class="hint">—</td><td class="hint">—</td>';
       var yld = s.yieldAll !== null && s.yieldAll !== undefined ? (Math.round(s.yieldAll * 1000) / 10) + '%' : '';
-      return '<tr id="bkr' + esc(no) + '"' + (Object.keys(bulkDiff(no)).length ? ' style="background:#fffbe8"' : '') + '>' +
-        '<td><a href="#" onclick="go(\'batch\',\'' + esc(no) + '\');return false" style="color:inherit"><b>' + esc(b.product) + '</b></a><div class="hint" style="font-size:13px">' + esc(no) + '　' + esc(b.type) + (b.owner ? ' ' + esc(b.owner) : '') + '</div></td>' +
+      return '<tr id="bkr' + esc(no) + '"' + (SEL[no] ? ' class="sel"' : '') + (Object.keys(bulkDiff(no)).length ? ' style="background:#fffbe8"' : '') + '>' +
+        '<td><label style="display:flex;gap:8px;align-items:flex-start;margin:0"><input type="checkbox" class="selbox" data-no="' + esc(no) + '" style="width:20px;height:20px;margin-top:2px;flex:none"' + (SEL[no] ? ' checked' : '') + ' onclick="selClick(event,this)"><span><a href="#" onclick="go(\'batch\',\'' + esc(no) + '\');return false" style="color:inherit"><b>' + esc(b.product) + '</b></a><div class="hint" style="font-size:13px">' + esc(no) + '　' + esc(b.type) + (b.owner ? ' ' + esc(b.owner) : '') + '</div></span></label></td>' +
         '<td>' + stageTag(st) + '<div class="hint" style="font-size:13px">' + esc(s.spec) + '</div></td>' +
         '<td style="white-space:normal">' + bedBox(no, V(x, 'beds', b.beds || '')) + '</td>' +
         '<td>' + (notOut ? '<span class="hint">未出瓶</span><div class="hint" style="font-size:13px">進貨 ' + esc(rocShow(b.date)) + '</div>' : I(no, 'actual', 96, V(x, 'actual', s.qty), 'n').replace('<input ', '<input title="數完實際剩幾株，直接改這格就是盤點" ') + '') + '</td>' +
@@ -822,6 +824,9 @@ function renderStock() {
         '<td id="bkres' + esc(no) + '" style="white-space:normal;min-width:120px">' + bulkResult(s) + '</td></tr>';
     }).join('') + '</table></div>' + (rows.length > 400 ? '<p class="hint">只顯示前 400 批，請用上面的條件縮小範圍。</p>' : rows.length ? '' : '<p class="hint">沒有符合的批次</p>');
   [].forEach.call(document.querySelectorAll('#s_list .bedbox'), autoH);
+  var shown = {}; rows.slice(0, 400).forEach(function (x) { shown[x.b.no] = 1; });
+  Object.keys(SEL).forEach(function (k) { if (!shown[k]) delete SEL[k]; });   // 換了篩選條件，看不到的就不算勾
+  selRefresh();
   bulkSum();
 }
 /* 床位：會自動換行、長高，全部看得到，不用拖（顯示時用不斷行的「-」，E9-23 不會被拆成兩行） */
@@ -843,7 +848,35 @@ function bulkDiff(no) {
   return d;
 }
 function bulkCount() { return Object.keys(BULK).filter(function (k) { return Object.keys(bulkDiff(k)).length; }).length; }
-function bulkSet(no, k, v) {
+/* 勾選好幾批：在其中一批打字，其他勾選的同一欄一起改 */
+var SEL = {}, SEL_LAST = null;
+function selNos() { return Object.keys(SEL).filter(function (k) { return SEL[k]; }); }
+function selRefresh() {
+  [].forEach.call(document.querySelectorAll('#s_list .selbox'), function (c) { c.checked = !!SEL[c.getAttribute('data-no')]; var tr = $('bkr' + c.getAttribute('data-no')); if (tr) tr.classList.toggle('sel', c.checked); });
+  var n = selNos().length, a = $('selAll'), bar = $('selBar');
+  if (a) { var all = document.querySelectorAll('#s_list .selbox'); a.checked = all.length > 0 && [].every.call(all, function (c) { return c.checked; }); }
+  if (bar) bar.innerHTML = n ? '已勾 <b>' + n + '</b> 批：在任何一批打字，其他勾的那幾批<b>同一欄會一起改</b>　<button class="btn small" onclick="SEL={};selRefresh()">取消勾選</button>' : '';
+  if (bar) bar.style.display = n ? '' : 'none';
+}
+function selAll(on) { [].forEach.call(document.querySelectorAll('#s_list .selbox'), function (c) { SEL[c.getAttribute('data-no')] = on; }); selRefresh(); }
+/* 按住 Shift 點：從上次點的那批到這批全部勾 */
+function selClick(e, el) {
+  var all = [].slice.call(document.querySelectorAll('#s_list .selbox')), i = all.indexOf(el), no = el.getAttribute('data-no');
+  if (e.shiftKey && SEL_LAST !== null && all[SEL_LAST]) {
+    var a = Math.min(SEL_LAST, i), b = Math.max(SEL_LAST, i);
+    for (var x = a; x <= b; x++) SEL[all[x].getAttribute('data-no')] = el.checked;
+  } else SEL[no] = el.checked;
+  SEL_LAST = i; selRefresh();
+}
+function bulkSet(no, k, v, noCopy) {
+  if (!noCopy && SEL[no]) selNos().forEach(function (o) {
+    if (o === no) return;
+    var tr = $('bkr' + o), el = tr && tr.querySelector('[data-k="' + k + '"]');
+    if (!el) return;   // 那一批沒有這一欄（例如還沒到這個階段）就跳過
+    el.value = el.classList.contains('bedbox') ? String(v).replace(/-/g, '\u2011') : v;
+    if (el.classList.contains('bedbox')) autoH(el);
+    bulkSet(o, k, v, true);
+  });
   BULK[no] = BULK[no] || {};
   BULK[no][k] = v;
   var s = findStock(no), el = $('bkres' + no), tr = $('bkr' + no);
@@ -909,7 +942,7 @@ function saveBulk() {
   if (!confirm('要一起儲存 ' + bulkCount() + ' 批：\n' + Object.keys(c).filter(function (k) { return c[k]; }).map(function (k) { return k + ' ' + c[k] + ' 筆'; }).join('、') + '\n\n確定？')) return;
   busy(true);
   call('apiBatchBulk', JSON.stringify(items)).then(function (j) {
-    var r = JSON.parse(j); setData(r.d); BULK = {};
+    var r = JSON.parse(j); setData(r.d); BULK = {}; SEL = {};
     busy(false); toast('已儲存 ' + r.r + ' 批 ✔', 3500); renderStock();
   }).catch(fail);
 }
