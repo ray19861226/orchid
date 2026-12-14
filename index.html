@@ -214,6 +214,41 @@ function nextBatchNo(batches, date) {
   });
   return pre + ('0' + (max + 1)).slice(-2);
 }
+function rocToDate(t) {
+  var a = String(rocDate(t) || '').split('.');
+  if (a.length !== 3) return null;
+  return new Date(Number(a[0]) + 1911, Number(a[1]) - 1, Number(a[2]));
+}
+function priceFor(prices, stage, spec, type, owner) {
+  var best = null;
+  (prices || []).forEach(function (p) {
+    if (p.stage !== stage || String(p.spec) !== String(spec) || p.type !== type) return;
+    if (p.owner && p.owner !== owner) return;
+    if (!best || (p.owner && !best.owner)) best = p;
+  });
+  return best;
+}
+function calcValue(stock, prices, today) {
+  var now = today ? rocToDate(today) : new Date(), rows = [], t = { self: 0, toll: 0, selfQty: 0, tollQty: 0, noPrice: 0, noPriceQty: 0 };
+  (stock || []).forEach(function (s) {
+    var raw = s.stage === '未出瓶', q = raw ? num(s.b.flaskQty) : Math.max(num(s.qty), 0);
+    if (!q) return;
+    var spec = raw ? (s.b.inSpec || '瓶苗') : String(s.spec), type = s.b.type === '代工' ? '代工' : '自購';
+    var d = rocToDate(raw ? s.b.date : s.date), m = d ? Math.max(0, (now - d) / 86400000 / 30.44) : 0;
+    var p = priceFor(prices, s.stage, spec, type, s.b.owner), unit = null;
+    if (p) {
+      var mx = num(p.months), full = p.full !== '' && p.full !== undefined && p.full !== null ? num(p.full) : num(p.base) + num(p.monthly) * mx;
+      unit = (mx && m >= mx) || !num(p.monthly) ? (mx ? full : num(p.base)) : num(p.base) + num(p.monthly) * m;
+      unit = Math.round(unit * 100) / 100;
+    }
+    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '' };
+    rows.push(r);
+    if (unit === null) { t.noPrice++; t.noPriceQty += q; }
+    else if (type === '自購') { t.self += r.value; t.selfQty += q; } else { t.toll += r.value; t.tollQty += q; }
+  });
+  t.total = t.self + t.toll;
+  return { rows: rows, total: t };
+}
 </script>
 <script>
 var DATA = null, STOCK = [], VIEW = {}, PIN = localStorage.getItem('orchidPin') || '';
