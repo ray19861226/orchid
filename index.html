@@ -195,15 +195,17 @@ function calcStock(data) {
     return s;
   });
 }
-function nextOrderNo(orders, date) {
+function nextOrderNo(orders, date, area) {
   var r = rocDate(date), y = Number(String(r).split('.')[0]);
   if (!y) y = Number(todayRoc().split('.')[0]);
-  var max = y * 10000;
+  var b = isBOrder({ area: area }), max = y * 10000;
   (orders || []).forEach(function (o) {
-    var n = num(o.no);
+    var t = String(o.no);
+    if (b !== /^B/i.test(t)) return;   // K區單號是數字（1150155），B區單號前面有 B（B1150164），各編各的
+    var n = num(t.replace(/^B/i, ''));
     if (n > max && n < (y + 1) * 10000) max = n;
   });
-  return max + 1;
+  return b ? 'B' + (max + 1) : max + 1;
 }
 function nextBatchNo(batches, date) {
   var r = rocDate(date || todayRoc()).split('.');
@@ -231,7 +233,7 @@ function priceFor(prices, stage, spec, type, owner) {
   return best;
 }
 function calcValue(stock, prices, today) {
-  var now = today ? rocToDate(today) : new Date(), rows = [], t = { self: 0, toll: 0, selfQty: 0, tollQty: 0, noPrice: 0, noPriceQty: 0 };
+  var now = today ? rocToDate(today) : new Date(), rows = [], t = { self: 0, toll: 0, selfQty: 0, tollQty: 0, noPrice: 0, noPriceQty: 0, area: { 'K區': { value: 0, qty: 0, noPriceQty: 0 }, 'B區': { value: 0, qty: 0, noPriceQty: 0 } } };
   (stock || []).forEach(function (s) {
     var raw = s.stage === '未出瓶', q = raw ? num(s.b.flaskQty) : Math.max(num(s.qty), 0);
     if (!q) return;
@@ -247,14 +249,19 @@ function calcValue(stock, prices, today) {
       if (hasFull && num(p.monthly) > 0) unit = Math.min(unit, full);
       unit = Math.round(unit * 100) / 100;
     }
-    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '' };
+    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '', area: areaOf(s.b) };
     rows.push(r);
+    var A = t.area[r.area]; A.qty += q; A.value += r.value; if (unit === null) A.noPriceQty += q;
     if (unit === null) { t.noPrice++; t.noPriceQty += q; }
     else if (type === '自購') { t.self += r.value; t.selfQty += q; } else { t.toll += r.value; t.tollQty += q; }
   });
   t.total = t.self + t.toll;
   return { rows: rows, total: t };
 }
+function areaOf(b) {
+  return String(b && b.beds || '').split(/[、,，\s]+/).some(function (x) { return /^B/i.test(x); }) ? 'B區' : 'K區';
+}
+function isBOrder(o) { return /^B/i.test(String(o && o.area || '').trim()) || /^B/i.test(String(o && o.no || '')); }
 </script>
 <script>
 var DATA = null, STOCK = [], VIEW = {}, PIN = localStorage.getItem('orchidPin') || '';
@@ -372,7 +379,7 @@ function tile(view, ic, t, sub, main) {
 /* ===================== 開出貨單 ===================== */
 var ORDER = null;
 function blankOrder() {
-  return { no: '', date: rocShow(todayRoc()), customer: '', area: setting('出貨區域'), address: '', phone: '', phone2: '', currency: setting('幣別', '新臺幣'),
+  return { no: '', date: rocShow(todayRoc()), customer: '', area: localStorage.getItem('orchidArea') === 'B區' ? 'B區' : setting('出貨區域', 'K區'), address: '', phone: '', phone2: '', currency: setting('幣別', '新臺幣'),
            contact: setting('聯絡人'), taxId: '', maker: setting('製表'), note: '', lines: [{}] };
 }
 function viewOrder(no) {
@@ -395,13 +402,17 @@ function renderOrder() {
   var prods = uniq(STOCK.filter(function (x) { return x.stage !== '未出瓶' && x.qty > 0; }).map(function (x) { return x.b.product; }));
   var h = '<h2>' + (o.no ? '修改出貨單 ' + esc(o.no) : '開出貨單') + '</h2>' +
     (o.deduct === '否' ? '<p class="hint">這是 115 年的舊單，修改不會扣庫存。</p>' : '') +
+    '<div class="chips" style="margin:4px 0 10px">這張是：' + ['K區', 'B區'].map(function (a) {
+      var on = orderArea() === a;
+      return '<span class="chip' + (on ? ' on' : '') + '" style="font-size:18px;padding:8px 18px' + (o.no && !on ? ';opacity:.35' : '') + '" onclick="setOrderArea(\'' + a + '\')">' + a + '出貨</span>';
+    }).join('') + '<span class="hint">　' + (orderArea() === 'B區' ? 'B區的單號 B 開頭，只扣 B區（床位 B 開頭）的苗' : '只扣 K區的苗') + '</span></div>' +
     '<p class="hint" style="margin-top:-6px">黃色格子直接打。按 Enter 跳下一格。品名＋換盆日期打好，系統自動找到那一批、帶規格和上次的單價。</p>' +
     '<div class="sheetwrap"><div class="form" id="oform" style="zoom:1"><div class="tbox">' + esc(setting('公司地址')) + ' <b>' + esc(setting('公司電話(粗體)')) + '</b></div><table>' + W +
     '<tr' + H(24.75) + '><td colspan="10" class="c b" style="font-size:17pt">' + esc(setting('公司名稱', '大林鎮花卉產銷班第三班')) + '</td></tr>' +
-    '<tr' + H(24.75) + '><td colspan="2"></td><td></td><td colspan="2" class="r b" style="font-size:17pt">出&nbsp;&nbsp;&nbsp;貨&nbsp;&nbsp;&nbsp;單</td><td colspan="5"></td></tr>' +
+    '<tr' + H(24.75) + '><td colspan="2"></td><td></td><td colspan="2" class="r b" style="font-size:17pt;white-space:nowrap">' + (isBOrder(o) ? 'B區' : '') + '出&nbsp;&nbsp;&nbsp;貨&nbsp;&nbsp;&nbsp;單</td><td colspan="5"></td></tr>' +
     '<tr' + H(16.5) + '><td colspan="10"></td></tr><tr' + H(9.75) + '><td colspan="10"></td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">出貨日期</span>︰</td><td colspan="3">' + F('date', ' data-nx="o_customer" inputmode="numeric" onblur="this.value=rocShow(this.value);ORDER.date=this.value"') + '</td><td></td><td class="kai labR"><span class="lab">出貨單號</span>︰</td><td colspan="4" class="l">' + (o.no ? esc(o.no) : '<span style="color:#999">（存檔自動編號）</span>') + '</td></tr>' +
-    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">客戶名稱</span>︰</td><td colspan="4">' + F('customer', ' list="custList" data-nx="lp0" autocomplete="off" onchange="pickCustomer(this.value)"') + '</td><td class="kai labR"><span class="lab">出貨區域</span>︰</td><td colspan="4">' + F('area') + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">客戶名稱</span>︰</td><td colspan="4">' + F('customer', ' list="custList" data-nx="lp0" autocomplete="off" onchange="pickCustomer(this.value)"') + '</td><td class="kai labR"><span class="lab">出貨區域</span>︰</td><td colspan="4" class="l" style="padding-left:1.5mm">' + esc(o.area) + '</td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">收貨地址</span>︰</td><td colspan="4">' + F('address', ' style="font-size:11pt"') + '</td><td class="kai labR"><span class="lab">幣別</span>︰</td><td colspan="4">' + F('currency') + '</td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">電話</span>︰</td><td colspan="2">' + F('phone') + '</td><td colspan="2">' + F('phone2') + '</td><td class="kai labR"><span class="lab">聯絡人</span>︰</td><td colspan="4">' + F('contact') + '</td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">統一編號</span>︰</td><td colspan="2">' + F('taxId') + '</td><td colspan="2"></td><td class="kai labR"><span class="lab">製表</span>︰</td><td colspan="4">' + F('maker') + '</td></tr>' +
@@ -439,8 +450,8 @@ function pickCustomer(v) {
   if (!c) return;
   ORDER.address = c.address; ORDER.phone = c.phone; ORDER.taxId = c.taxId;
   if (c.contact) ORDER.contact = c.contact;
-  if (c.area) ORDER.area = c.area;
-  ['address', 'phone', 'taxId', 'contact', 'area'].forEach(function (k) { if ($('o_' + k)) $('o_' + k).value = ORDER[k] || ''; });
+  // 出貨區域＝這張單是哪一區出的（上面選 K區／B區），不跟著客戶變
+  ['address', 'phone', 'taxId', 'contact'].forEach(function (k) { if ($('o_' + k)) $('o_' + k).value = ORDER[k] || ''; });
 }
 /* 出貨單上：按 Enter 跳下一格 */
 document.addEventListener('keydown', function (e) {
@@ -486,10 +497,18 @@ function availFor(s, l) {
   return r;
 }
 /* 打品名＋日期 → 自動找到是哪一批 */
+/* 這張單是哪一區出的貨（K區／B區），只找那一區的苗 */
+function orderArea() { return ORDER && isBOrder(ORDER) ? 'B區' : 'K區'; }
+function setOrderArea(a) {
+  if (ORDER.no) return;   // 已經存過的單不能換區（單號不同）
+  ORDER.area = a; ORDER.lines.forEach(function (l) { if (l.batch) { var x = findStock(l.batch); if (x && areaOf(x.b) !== a) { l.batch = ''; l.stage = ''; } } });
+  renderOrder();
+}
 function candidatesFor(l) {
   var p = String(l.product || '').trim().toLowerCase();
   if (!p) return [];
-  var c = STOCK.filter(function (s) { return s.stage !== '未出瓶' && String(s.b.product).trim().toLowerCase() === p; });
+  var ar = orderArea();
+  var c = STOCK.filter(function (s) { return s.stage !== '未出瓶' && areaOf(s.b) === ar && String(s.b.product).trim().toLowerCase() === p; });
   var d = rocDate(l.dateText);
   if (d) c = c.filter(function (s) { return s.date === d; });
   else if (String(l.dateText || '').trim()) return [];
@@ -577,7 +596,8 @@ function closePicker() { var m = $('picker'); if (m) m.remove(); }
 function renderPicker() {
   var q = ($('pk_q').value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   var pl = ORDER.lines[PICK_LINE];
-  var items = STOCK.filter(function (s) { return s.stage !== '未出瓶' && availFor(s, pl) > 0; }).filter(function (s) {
+  var ar = orderArea();
+  var items = STOCK.filter(function (s) { return s.stage !== '未出瓶' && areaOf(s.b) === ar && availFor(s, pl) > 0; }).filter(function (s) {
     var hay = [s.b.product, s.spec, s.b.no, rocShow(s.date), s.stage, s.b.owner, s.b.beds].join(' ').toLowerCase();
     return q.every(function (w) { return hay.indexOf(w) >= 0; });
   }).sort(function (a, b) { return String(a.b.product).localeCompare(String(b.b.product)) || num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, '')); });
@@ -618,7 +638,8 @@ function saveOrder(andPrint) {
   if (over.length && !confirm('有品項超過庫存，確定還要存嗎？')) return;
   var send = JSON.parse(JSON.stringify(o)); send.lines = lines.map(function (l) { var x = JSON.parse(JSON.stringify(l)); delete x.dateText; if (!x.batch) x.repotDate = rocDate(l.dateText) || ''; return x; });
   /* 先送去存，同時馬上印（不用等 Google 存好） */
-  var wantNo = o.no || nextOrderNo(DATA.orders, rocDate(o.date));
+  localStorage.setItem('orchidArea', orderArea());
+  var wantNo = o.no || nextOrderNo(DATA.orders, rocDate(o.date), o.area);
   if (!o.no) send.wantNo = wantNo;
   var p = call('apiSaveOrder', JSON.stringify(send));
   if (andPrint) {
@@ -647,7 +668,7 @@ function orderHtml(no, oIn, lsIn) {
   };
   var h = '<div class="form"><div class="tbox">' + esc(setting('公司地址')) + ' <b>' + esc(setting('公司電話(粗體)')) + '</b></div><table>' + W +
     '<tr' + H(24.75) + '><td colspan="10" class="c b" style="font-size:17pt">' + esc(setting('公司名稱', '大林鎮花卉產銷班第三班')) + '</td></tr>' +
-    '<tr' + H(24.75) + '><td colspan="2"></td><td></td><td colspan="2" class="r b" style="font-size:17pt">出&nbsp;&nbsp;&nbsp;貨&nbsp;&nbsp;&nbsp;單</td><td colspan="5"></td></tr>' +
+    '<tr' + H(24.75) + '><td colspan="2"></td><td></td><td colspan="2" class="r b" style="font-size:17pt;white-space:nowrap">' + (isBOrder(o) ? 'B區' : '') + '出&nbsp;&nbsp;&nbsp;貨&nbsp;&nbsp;&nbsp;單</td><td colspan="5"></td></tr>' +
     '<tr' + H(16.5) + '><td colspan="10"></td></tr><tr' + H(9.75) + '><td colspan="10"></td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">出貨日期</span>︰</td><td colspan="3" class="l">' + esc(rocShow(o.date)) + '</td><td></td><td class="kai labR"><span class="lab">出貨單號</span>︰</td><td colspan="4" class="l">' + esc(o.no) + '</td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">客戶名稱</span>︰</td><td colspan="4">' + esc(o.customer) + '</td><td class="kai labR"><span class="lab">出貨區域</span>︰</td><td colspan="4">' + esc(o.area) + '</td></tr>' +
@@ -702,13 +723,14 @@ function voidOrder(no, flag) {
 
 /* ===================== 出貨紀錄 ===================== */
 function viewRecords() {
-  var R = VIEW.r = VIEW.r || { q: '', c: '', p: '' };
+  var R = VIEW.r = VIEW.r || { q: '', c: '', p: '', a: '' };
   var dd = function (k, label, all, list) {
     return '<div><label>' + label + '</label><select onchange="VIEW.r.' + k + '=this.value;renderRecords()"><option value="">' + all + '</option>' +
       list.map(function (v) { return '<option value="' + esc(v) + '"' + (R[k] === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></div>';
   };
   $('app').innerHTML = '<h2>出貨紀錄</h2><input id="r_q" placeholder="找：單號、日期或任何字" oninput="VIEW.r.q=this.value;renderRecords()" value="' + esc(R.q) + '">' +
-    '<div class="row" style="margin-top:8px">' + dd('c', '客戶', '全部客戶', uniq(DATA.orders.map(function (o) { return o.customer; }))) +
+    '<div class="row" style="margin-top:8px"><div><label>哪一區出的</label><select onchange="VIEW.r.a=this.value;renderRecords()">' +
+    [['', 'K區＋B區'], ['K區', 'K區'], ['B區', 'B區']].map(function (x) { return '<option value="' + x[0] + '"' + ((R.a || '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' + dd('c', '客戶', '全部客戶', uniq(DATA.orders.map(function (o) { return o.customer; }))) +
     dd('p', '品名', '全部品名', uniq(DATA.lines.map(function (l) { return l.product; }))) + '</div>' +
     '<div id="r_sum" class="sum" style="margin-top:12px"></div><div id="r_list" style="margin-top:12px"></div>';
   renderRecords();
@@ -717,8 +739,9 @@ function renderRecords() {
   var R = VIEW.r, q = (R.q || '').trim().toLowerCase();
   var byNo = {};
   DATA.lines.forEach(function (l) { (byNo[l.no] = byNo[l.no] || []).push(l); });
-  var rows = DATA.orders.slice().sort(function (a, b) { return num(b.no) - num(a.no); }).filter(function (o) {
+  var rows = DATA.orders.slice().sort(function (a, b) { return num(String(b.date).replace(/\./g, '')) - num(String(a.date).replace(/\./g, '')) || String(b.no).localeCompare(String(a.no)); }).filter(function (o) {
     var ls = byNo[o.no] || [];
+    if (R.a && (isBOrder(o) ? 'B區' : 'K區') !== R.a) return false;
     if (R.c && o.customer !== R.c) return false;
     if (R.p && !ls.some(function (l) { return l.product === R.p; })) return false;
     if (!q) return true;
@@ -741,7 +764,7 @@ function renderRecords() {
 
 /* ===================== 庫存：查詢＋直接修改（換盆・死苗・盤點・床位・日期） ===================== */
 var BULK = {}, BULK_DATE = '';
-function newFilter() { return { stage: '', type: '', all: false, q: '', y: '', ms: {}, p: '', o: '', from: '', to: '' }; }
+function newFilter() { return { area: '', stage: '', type: '', all: false, q: '', y: '', ms: {}, p: '', o: '', from: '', to: '' }; }
 var SF = null;
 /* 庫存用的日期：目前階段的種植／換盆日期；還沒出瓶的用進貨日期 */
 function stockDate(s) { return rocDate(s.date) || rocDate(s.b.date) || ''; }
@@ -762,6 +785,7 @@ function viewStock() {
   $('app').innerHTML = '<h2>庫存</h2><div class="card" style="padding:12px 16px">' +
     '<input id="s_q" placeholder="找：品名、批號、床位、客戶" value="' + esc(f.q) + '" oninput="SF.q=this.value;renderStock()">' +
     '<div class="chips">' + chip('stage', '', '全部') + chip('stage', '小苗', '小苗') + chip('stage', '中苗', '中苗') + chip('stage', '大苗', '大苗') + chip('stage', '未出瓶', '未出瓶') +
+    '　' + chip('area', '', 'K區＋B區') + chip('area', 'K區', 'K區') + chip('area', 'B區', 'B區') +
     '　' + chip('type', '', '自購＋代工') + chip('type', '自購', '自購') + chip('type', '代工', '代工') +
     '　' + chip('all', false, '只看有庫存') + chip('all', true, '連賣完的也看') + '</div>' +
     '<div class="row">' + dd('p', '品名', '全部品名', uniq(STOCK.map(function (s) { return s.b.product; }))) +
@@ -803,6 +827,7 @@ function stockRows() {
   return STOCK.filter(function (s) {
     if (f.stage && s.stage !== f.stage) return false;
     if (f.type && s.b.type !== f.type) return false;
+    if (f.area && areaOf(s.b) !== f.area) return false;
     if (!f.all && !(s.qty > 0 || s.stage === '未出瓶')) return false;
     var d = stockDate(s).split('.');
     if (f.y && d[0] !== f.y) return false;
@@ -821,7 +846,9 @@ function renderStock() {
   var rows = stockRows();
   var t = { '小苗': 0, '中苗': 0, '大苗': 0 };
   rows.forEach(function (s) { if (s.qty > 0 && t[s.stage] !== undefined) t[s.stage] += s.qty; });
-  $('s_sum').innerHTML = ['小苗', '中苗', '大苗'].map(function (k) { return '<div>' + k + '<b>' + fmt(t[k]) + '</b></div>'; }).join('') + '<div>' + rows.length + ' 批<b>' + fmt(t['小苗'] + t['中苗'] + t['大苗']) + '</b></div>';
+  var ta = { 'K區': 0, 'B區': 0 }; rows.forEach(function (s) { if (s.qty > 0 && s.stage !== '未出瓶') ta[areaOf(s.b)] += s.qty; });
+  $('s_sum').innerHTML = ['小苗', '中苗', '大苗'].map(function (k) { return '<div>' + k + '<b>' + fmt(t[k]) + '</b></div>'; }).join('') + '<div>' + rows.length + ' 批<b>' + fmt(t['小苗'] + t['中苗'] + t['大苗']) + '</b></div>' +
+    '<div>K區<b>' + fmt(ta['K區']) + '</b></div><div>B區<b>' + fmt(ta['B區']) + '</b></div>';
   var I = function (no, k, w, val, mode, ph) {
     return '<input data-k="' + k + '" style="width:' + w + 'px;padding:7px 8px;font-size:17px' + (mode === 'n' ? ';text-align:right' : '') + '"' + (mode === 'n' ? ' inputmode="numeric"' : '') + ' value="' + esc(val) + '"' +
       (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' oninput="bulkSet(\'' + esc(no) + '\',\'' + k + '\',this.value)"' + (mode === 'd' ? ' onblur="if(rocDate(this.value))this.value=rocShow(this.value)"' : '') + '>';

@@ -108,15 +108,17 @@ function calcStock(data) {
     return s;
   });
 }
-function nextOrderNo(orders, date) {
+function nextOrderNo(orders, date, area) {
   var r = rocDate(date), y = Number(String(r).split('.')[0]);
   if (!y) y = Number(todayRoc().split('.')[0]);
-  var max = y * 10000;
+  var b = isBOrder({ area: area }), max = y * 10000;
   (orders || []).forEach(function (o) {
-    var n = num(o.no);
+    var t = String(o.no);
+    if (b !== /^B/i.test(t)) return;   // K區單號是數字（1150155），B區單號前面有 B（B1150164），各編各的
+    var n = num(t.replace(/^B/i, ''));
     if (n > max && n < (y + 1) * 10000) max = n;
   });
-  return max + 1;
+  return b ? 'B' + (max + 1) : max + 1;
 }
 function nextBatchNo(batches, date) {
   var r = rocDate(date || todayRoc()).split('.');
@@ -144,7 +146,7 @@ function priceFor(prices, stage, spec, type, owner) {
   return best;
 }
 function calcValue(stock, prices, today) {
-  var now = today ? rocToDate(today) : new Date(), rows = [], t = { self: 0, toll: 0, selfQty: 0, tollQty: 0, noPrice: 0, noPriceQty: 0 };
+  var now = today ? rocToDate(today) : new Date(), rows = [], t = { self: 0, toll: 0, selfQty: 0, tollQty: 0, noPrice: 0, noPriceQty: 0, area: { 'K區': { value: 0, qty: 0, noPriceQty: 0 }, 'B區': { value: 0, qty: 0, noPriceQty: 0 } } };
   (stock || []).forEach(function (s) {
     var raw = s.stage === '未出瓶', q = raw ? num(s.b.flaskQty) : Math.max(num(s.qty), 0);
     if (!q) return;
@@ -160,14 +162,19 @@ function calcValue(stock, prices, today) {
       if (hasFull && num(p.monthly) > 0) unit = Math.min(unit, full);
       unit = Math.round(unit * 100) / 100;
     }
-    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '' };
+    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '', area: areaOf(s.b) };
     rows.push(r);
+    var A = t.area[r.area]; A.qty += q; A.value += r.value; if (unit === null) A.noPriceQty += q;
     if (unit === null) { t.noPrice++; t.noPriceQty += q; }
     else if (type === '自購') { t.self += r.value; t.selfQty += q; } else { t.toll += r.value; t.tollQty += q; }
   });
   t.total = t.self + t.toll;
   return { rows: rows, total: t };
 }
+function areaOf(b) {
+  return String(b && b.beds || '').split(/[、,，\s]+/).some(function (x) { return /^B/i.test(x); }) ? 'B區' : 'K區';
+}
+function isBOrder(o) { return /^B/i.test(String(o && o.area || '').trim()) || /^B/i.test(String(o && o.no || '')); }
 var API_URL = window.API_URL || '';
 var PW = localStorage.getItem('orchidBossPw') || '', B = null, VAL = null, TAB = 'price', Q = '';
 function $(id) { return document.getElementById(id); }
@@ -221,6 +228,7 @@ function render() {
   var t = VAL.total;
   $('app').innerHTML = '<div class="sum">' +
     '<div class="main">庫存總市價<b>$ ' + fmt(t.total) + '</b><small>' + esc(rocShow(B.today)) + ' 現在</small></div>' +
+    ['K區', 'B區'].map(function (a) { var x = t.area[a]; return '<div>' + a + '<b>$ ' + fmt(x.value) + '</b><small>' + fmt(x.qty) + ' 株（' + (a === 'B區' ? '床位 B 開頭' : '其他床位') + '）</small></div>'; }).join('') +
     '<div>自購<b>$ ' + fmt(t.self) + '</b><small>' + fmt(t.selfQty) + ' 株</small></div>' +
     '<div>代工<b>$ ' + fmt(t.toll) + '</b><small>' + fmt(t.tollQty) + ' 株</small></div>' +
     '<div' + (t.noPrice ? ' style="border-color:#e3a39a"' : '') + '>還沒定價<b' + (t.noPrice ? ' class="warn"' : '') + '>' + fmt(t.noPriceQty) + ' 株</b><small>' + t.noPrice + ' 批（不算進總市價）</small></div></div>' +
@@ -294,10 +302,10 @@ function tabProd() {
 function tabSnap() {
   var ks = Object.keys(B.snaps).sort().reverse();
   $('tab').innerHTML = '<p class="hint">每個月記一次：那個月最後一次庫存有變動（或你打開這頁）時的市價，月底過後就是那個月的月結數字。</p>' +
-    '<div class="wrap"><table><tr><th>月份</th><th class="n">總市價</th><th class="n">跟上個月比</th><th class="n">自購</th><th class="n">代工</th><th class="n">自購株數</th><th class="n">代工株數</th><th>記錄時間</th></tr>' +
+    '<div class="wrap"><table><tr><th>月份</th><th class="n">總市價</th><th class="n">跟上個月比</th><th class="n">K區</th><th class="n">B區</th><th class="n">自購</th><th class="n">代工</th><th class="n">自購株數</th><th class="n">代工株數</th><th>記錄時間</th></tr>' +
     ks.map(function (k, i) {
       var s = B.snaps[k], p = B.snaps[ks[i + 1]], d = p ? s.total - p.total : null;
-      return '<tr><td><b>' + esc(k.replace('.', ' 年 ')) + ' 月</b></td><td class="n">$ ' + fmt(s.total) + '</td><td class="n ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d === null ? '' : (d > 0 ? '+' : '') + fmt(d)) + '</td><td class="n">$ ' + fmt(s.self) + '</td><td class="n">$ ' + fmt(s.toll) + '</td><td class="n">' + fmt(s.selfQty) + '</td><td class="n">' + fmt(s.tollQty) + '</td><td class="hint">' + esc(s.at) + '</td></tr>';
+      return '<tr><td><b>' + esc(k.replace('.', ' 年 ')) + ' 月</b></td><td class="n">$ ' + fmt(s.total) + '</td><td class="n ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d === null ? '' : (d > 0 ? '+' : '') + fmt(d)) + '</td><td class="n">' + (s.k === undefined ? '' : '$ ' + fmt(s.k)) + '</td><td class="n">' + (s.b === undefined ? '' : '$ ' + fmt(s.b)) + '</td><td class="n">$ ' + fmt(s.self) + '</td><td class="n">$ ' + fmt(s.toll) + '</td><td class="n">' + fmt(s.selfQty) + '</td><td class="n">' + fmt(s.tollQty) + '</td><td class="hint">' + esc(s.at) + '</td></tr>';
     }).join('') + '</table></div>';
 }
 function tabList() {
@@ -306,12 +314,12 @@ function tabList() {
 }
 function listBody() {
   var w = Q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  var L = VAL.rows.filter(function (r) { var h = [r.no, r.product, r.owner, r.stage, r.spec, r.type].join(' ').toLowerCase(); return w.every(function (x) { return h.indexOf(x) >= 0; }); })
+  var L = VAL.rows.filter(function (r) { var h = [r.no, r.product, r.owner, r.stage, r.spec, r.type, r.area].join(' ').toLowerCase(); return w.every(function (x) { return h.indexOf(x) >= 0; }); })
     .sort(function (a, b) { return b.value - a.value; });
   var tq = 0, tv = 0; L.forEach(function (r) { tq += r.qty; tv += r.value; });
-  $('lb').innerHTML = '<p class="hint">' + L.length + ' 批，' + fmt(tq) + ' 株，市價 $ ' + fmt(tv) + '（由高到低）</p><div class="wrap"><table><tr><th>批號</th><th>品名</th><th>階段</th><th>規格</th><th>型態</th><th>客戶</th><th class="n">株數</th><th>日期</th><th class="n">養了幾個月</th><th class="n">每株</th><th class="n">市價</th></tr>' +
+  $('lb').innerHTML = '<p class="hint">' + L.length + ' 批，' + fmt(tq) + ' 株，市價 $ ' + fmt(tv) + '（由高到低）</p><div class="wrap"><table><tr><th>批號</th><th>區</th><th>品名</th><th>階段</th><th>規格</th><th>型態</th><th>客戶</th><th class="n">株數</th><th>日期</th><th class="n">養了幾個月</th><th class="n">每株</th><th class="n">市價</th></tr>' +
     L.slice(0, 600).map(function (r) {
-      return '<tr' + (r.unit === null ? ' class="np"' : '') + '><td>' + esc(r.no) + '</td><td><b>' + esc(r.product) + '</b></td><td>' + r.stage + '</td><td>' + esc(r.spec) + '</td><td>' + r.type + '</td><td>' + esc(r.owner) + '</td><td class="n">' + fmt(r.qty) + '</td><td>' + esc(rocShow(r.date)) + '</td><td class="n">' + fmt(r.months, 1) + '</td><td class="n">' + (r.unit === null ? '<span class="warn">未定價</span>' : fmt(r.unit, 2)) + '</td><td class="n">' + (r.unit === null ? '' : '$ ' + fmt(r.value)) + '</td></tr>';
+      return '<tr' + (r.unit === null ? ' class="np"' : '') + '><td>' + esc(r.no) + '</td><td>' + esc(r.area) + '</td><td><b>' + esc(r.product) + '</b></td><td>' + r.stage + '</td><td>' + esc(r.spec) + '</td><td>' + r.type + '</td><td>' + esc(r.owner) + '</td><td class="n">' + fmt(r.qty) + '</td><td>' + esc(rocShow(r.date)) + '</td><td class="n">' + fmt(r.months, 1) + '</td><td class="n">' + (r.unit === null ? '<span class="warn">未定價</span>' : fmt(r.unit, 2)) + '</td><td class="n">' + (r.unit === null ? '' : '$ ' + fmt(r.value)) + '</td></tr>';
     }).join('') + '</table></div>';
 }
 load();
