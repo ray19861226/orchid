@@ -232,6 +232,11 @@ function priceFor(prices, stage, spec, type, owner) {
   });
   return best;
 }
+function fullMonths(from, to) {
+  var m = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+  if (to.getDate() < from.getDate()) m--;
+  return Math.max(0, m);
+}
 function calcValue(stock, prices, today, fix) {
   fix = fix || {};
   var now = today ? rocToDate(today) : new Date(), rows = [], t = { self: 0, toll: 0, selfQty: 0, tollQty: 0, noPrice: 0, noPriceQty: 0, area: { 'K區': { value: 0, qty: 0, noPriceQty: 0 }, 'B區': { value: 0, qty: 0, noPriceQty: 0 } } };
@@ -239,7 +244,7 @@ function calcValue(stock, prices, today, fix) {
     var raw = s.stage === '未出瓶', q = raw ? num(s.b.flaskQty) : Math.max(num(s.qty), 0);
     if (!q) return;
     var spec = raw ? (s.b.inSpec || '瓶苗') : String(s.spec), type = s.b.type === '代工' ? '代工' : '自購';
-    var d = rocToDate(raw ? s.b.date : s.date), m = d ? Math.max(0, (now - d) / 86400000 / 30.44) : 0;
+    var d = rocToDate(raw ? s.b.date : s.date), m = d ? fullMonths(d, now) : 0;   // 整數月，無條件捨去
     var p = priceFor(prices, s.stage, spec, type, s.b.owner), unit = null;
     if (p) {
       // 起始＋每月×月數；到「最多月數」或加到「滿月價」就停住，不再往上加
