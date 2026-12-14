@@ -32,6 +32,11 @@
   td.n, th.n { text-align: right; }
   tr.np td { background: #fff4f2; }
   tr.fx td { background: #fffbe6; }
+  tr.sel td { background: #dcebfb !important; }
+  td.ck, th.ck { width: 34px; text-align: center; cursor: pointer; }
+  td.ck input, th.ck input { width: 20px; height: 20px; cursor: pointer; }
+  .selbar { position: sticky; top: 0; z-index: 3; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #eef5fd; border: 2px solid var(--g); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-size: 16px; }
+  .selbar.off { opacity: .55; border-color: var(--line); }
   td input.u { width: 90px; font-weight: 700; }
   tr.fx td input.u { border: 2px solid #d9a400; }
   input, select { font: inherit; font-size: 16px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
@@ -319,7 +324,7 @@ function tabSnap() {
 function tabList() {
   $('tab').innerHTML = '<div class="row" style="margin:12px 0"><input id="lq" placeholder="找：品名、批號、客戶、階段、規格" value="' + esc(Q) + '" style="flex:1;min-width:240px" oninput="Q=this.value;listBody()">' +
     '<select onchange="SORT=this.value;listBody()">' + [['no', '照批號排'], ['value', '市價高到低'], ['fix', '我改過的排前面']].map(function (x) { return '<option value="' + x[0] + '"' + (SORT === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
-    '<p class="hint">「每株」可以直接改：打新的價錢按 Enter 就存好，那一批會變<b style="background:#fffbe6">黃色</b>，只有那一批照你打的算。按「還原」回到照價目表算。換盆到下一個階段後，會自動回到照價目表。</p><div id="lb"></div>';
+    '<p class="hint">「每株」可以直接改：打新的價錢按 Enter 就存好，那一批會變<b style="background:#fffbe6">黃色</b>，只有那一批照你打的算。按「還原」回到照價目表算。換盆到下一個階段後，會自動回到照價目表。<br><b>一次改很多批：</b>勾左邊的格子（按住 Shift 再勾＝連續一整段；最上面的勾＝目前列出來的全選，可以先用搜尋篩選），再在藍色列打每株價按「套用」。</p><div id="lb"></div>';
   listBody();
 }
 function listBody() {
@@ -331,13 +336,60 @@ function listBody() {
       return String(a.no).localeCompare(String(b.no), 'zh-TW', { numeric: true });
     });
   var tq = 0, tv = 0; L.forEach(function (r) { tq += r.qty; tv += r.value; });
-  $('lb').innerHTML = '<p class="hint">' + L.length + ' 批，' + fmt(tq) + ' 株，市價 $ ' + fmt(tv) + '</p><div class="wrap"><table><tr><th>批號</th><th>區</th><th>品名</th><th>階段</th><th>規格</th><th>型態</th><th>客戶</th><th class="n">株數</th><th>日期</th><th class="n">養了幾個月</th><th class="n">每株</th><th class="n">市價</th></tr>' +
-    L.map(function (r) {
+  LCUR = L;
+  var allOn = L.length && L.every(function (r) { return SEL[r.no]; });
+  $('lb').innerHTML = '<div id="selbar"></div><p class="hint">' + L.length + ' 批，' + fmt(tq) + ' 株，市價 $ ' + fmt(tv) + '</p><div class="wrap"><table><tr><th class="ck" title="全選／全不選目前列出來的"><input type="checkbox" id="ckall"' + (allOn ? ' checked' : '') + ' onclick="selAll(this.checked)"></th><th>批號</th><th>區</th><th>品名</th><th>階段</th><th>規格</th><th>型態</th><th>客戶</th><th class="n">株數</th><th>日期</th><th class="n">養了幾個月</th><th class="n">每株</th><th class="n">市價</th></tr>' +
+    L.map(function (r, i) {
       var no = esc(JSON.stringify(String(r.no))), st = esc(JSON.stringify(r.stage));
       var inp = '<input class="u" value="' + (r.unit === null ? '' : r.unit) + '" placeholder="未定價" onfocus="this.select()" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="setFix(' + no + ',' + st + ',this.value)">';
       var sub = r.fixed ? '<div style="font-size:12px;color:#666;margin-top:3px">價目表 ' + (r.auto === null ? '未定價' : fmt(r.auto, 2)) + ' <button class="btn small" style="padding:2px 8px;font-size:12px" onclick="setFix(' + no + ',' + st + ',\'\')">還原</button></div>' : '';
-      return '<tr' + (r.fixed ? ' class="fx"' : r.unit === null ? ' class="np"' : '') + '><td>' + esc(r.no) + '</td><td>' + esc(r.area) + '</td><td><b>' + esc(r.product) + '</b></td><td>' + r.stage + '</td><td>' + esc(r.spec) + '</td><td>' + r.type + '</td><td>' + esc(r.owner) + '</td><td class="n">' + fmt(r.qty) + '</td><td>' + esc(rocShow(r.date)) + '</td><td class="n">' + fmt(r.months, 1) + '</td><td class="n">' + inp + sub + '</td><td class="n">' + (r.unit === null ? '' : '$ ' + fmt(r.value)) + '</td></tr>';
+      return '<tr id="tr' + i + '" class="' + (SEL[r.no] ? 'sel ' : '') + (r.fixed ? 'fx' : r.unit === null ? 'np' : '') + '"><td class="ck" onclick="selClick(' + i + ',event)"><input type="checkbox" id="ck' + i + '"' + (SEL[r.no] ? ' checked' : '') + '></td><td>' + esc(r.no) + '</td><td>' + esc(r.area) + '</td><td><b>' + esc(r.product) + '</b></td><td>' + r.stage + '</td><td>' + esc(r.spec) + '</td><td>' + r.type + '</td><td>' + esc(r.owner) + '</td><td class="n">' + fmt(r.qty) + '</td><td>' + esc(rocShow(r.date)) + '</td><td class="n">' + fmt(r.months, 1) + '</td><td class="n">' + inp + sub + '</td><td class="n">' + (r.unit === null ? '' : '$ ' + fmt(r.value)) + '</td></tr>';
     }).join('') + '</table></div>';
+  selBar();
+}
+/* ---------- 勾選很多批一起改 ---------- */
+var SEL = {}, LCUR = [], LASTI = -1;
+function selClick(i, ev) {
+  var r = LCUR[i], on = !SEL[r.no];
+  if (ev.shiftKey && LASTI >= 0 && LASTI < LCUR.length) {
+    on = !!SEL[LCUR[LASTI].no];   // Shift：跟上一次勾的一樣
+    for (var k = Math.min(LASTI, i); k <= Math.max(LASTI, i); k++) selSet(k, on);
+  } else selSet(i, on);
+  LASTI = i;
+  if (ev.target.tagName !== 'INPUT') ev.preventDefault();
+  $('ckall').checked = LCUR.length && LCUR.every(function (x) { return SEL[x.no]; });
+  selBar();
+}
+function selSet(i, on) {
+  var r = LCUR[i];
+  if (on) SEL[r.no] = r.stage; else delete SEL[r.no];
+  $('ck' + i).checked = on; $('tr' + i).classList.toggle('sel', on);
+}
+function selAll(on) { LCUR.forEach(function (r, i) { selSet(i, on); }); LASTI = -1; selBar(); }
+function selNone() { SEL = {}; LASTI = -1; listBody(); }
+function selBar() {
+  var nos = Object.keys(SEL), q = 0, inView = 0;
+  VAL.rows.forEach(function (r) { if (SEL[r.no]) q += r.qty; });
+  LCUR.forEach(function (r) { if (SEL[r.no]) inView++; });
+  var hide = nos.length - inView;
+  $('selbar').className = 'selbar' + (nos.length ? '' : ' off');
+  $('selbar').innerHTML = nos.length
+    ? '<b>已勾 ' + nos.length + ' 批（' + fmt(q) + ' 株）</b>' + (hide ? '<span class="warn">其中 ' + hide + ' 批被搜尋藏起來了</span>' : '') +
+      '每株改成 <input id="bulkU" class="u" style="width:100px;font-weight:700" placeholder="價錢" onkeydown="if(event.key===\'Enter\')bulkFix(false)"> <button class="btn" onclick="bulkFix(false)">套用到勾的</button>' +
+      '<button class="btn small" onclick="bulkFix(true)">勾的全部還原</button><button class="btn small" onclick="selNone()">取消勾選</button>'
+    : '勾左邊的格子可以一次改很多批';
+}
+function bulkFix(reset) {
+  var nos = Object.keys(SEL); if (!nos.length) return;
+  var v = reset ? '' : String($('bulkU').value).trim();
+  if (!reset && (v === '' || isNaN(Number(v)) || Number(v) < 0)) { alert('請先打每株價（數字）'); $('bulkU').focus(); return; }
+  if (!confirm(reset ? '勾的 ' + nos.length + ' 批全部還原成照價目表算？' : '勾的 ' + nos.length + ' 批，每株都改成 ' + v + '？')) return;
+  var y = window.scrollY, ws = document.querySelector('#lb .wrap'), wy = ws ? ws.scrollTop : 0;
+  busy(true);
+  boss('fix', JSON.stringify(nos.map(function (no) { return { no: no, stage: SEL[no], unit: v }; }))).then(function (j) {
+    busy(false); setB(j); SEL = {}; LASTI = -1; render();
+    window.scrollTo(0, y); var w2 = document.querySelector('#lb .wrap'); if (w2) w2.scrollTop = wy;
+  }).catch(function (e) { busy(false); alert(e.message); });
 }
 function setFix(no, stage, v) {
   v = String(v).trim();
