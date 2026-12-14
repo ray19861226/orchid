@@ -172,6 +172,7 @@ function calcValue(stock, prices, today) {
   return { rows: rows, total: t };
 }
 function areaOf(b) {
+  if (b && /^[KB]區$/.test(String(b.area || ''))) return b.area;   // 從 K區轉過去、床位還沒填的，直接記著是 B區
   return String(b && b.beds || '').split(/[、,，\s]+/).some(function (x) { return /^B/i.test(x); }) ? 'B區' : 'K區';
 }
 function isBOrder(o) { return /^B/i.test(String(o && o.area || '').trim()) || /^B/i.test(String(o && o.no || '')); }
