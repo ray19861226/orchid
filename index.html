@@ -790,7 +790,7 @@ function viewStock() {
   $('app').innerHTML = '<h2>庫存</h2><div class="card" style="padding:12px 16px">' +
     '<input id="s_q" placeholder="找：品名、批號、床位、客戶" value="' + esc(f.q) + '" oninput="SF.q=this.value;renderStock()">' +
     '<div class="chips">' + chip('stage', '', '全部') + chip('stage', '小苗', '小苗') + chip('stage', '中苗', '中苗') + chip('stage', '大苗', '大苗') + chip('stage', '未出瓶', '未出瓶') +
-    '　' + chip('area', '', 'K區＋B區') + chip('area', 'K區', 'K區') + chip('area', 'B區', 'B區') +
+    '　' + chip('area', '', 'K區＋B區') + chip('area', 'K區', 'K區') + chip('area', 'B區', 'B區') + chip('area', 'B4', 'B4') +
     '　' + chip('type', '', '自購＋代工') + chip('type', '自購', '自購') + chip('type', '代工', '代工') +
     '　' + chip('all', false, '只看有庫存') + chip('all', true, '連賣完的也看') + '</div>' +
     '<div class="row">' + dd('p', '品名', '全部品名', uniq(STOCK.map(function (s) { return s.b.product; }))) +
@@ -832,7 +832,7 @@ function stockRows() {
   return STOCK.filter(function (s) {
     if (f.stage && s.stage !== f.stage) return false;
     if (f.type && s.b.type !== f.type) return false;
-    if (f.area && areaOf(s.b) !== f.area) return false;
+    if (f.area === 'B4' ? !isB4(s.b) : f.area && areaOf(s.b) !== f.area) return false;
     if (!f.all && !(s.qty > 0 || s.stage === '未出瓶')) return false;
     var d = stockDate(s).split('.');
     if (f.y && d[0] !== f.y) return false;
@@ -851,9 +851,9 @@ function renderStock() {
   var rows = stockRows();
   var t = { '小苗': 0, '中苗': 0, '大苗': 0 };
   rows.forEach(function (s) { if (s.qty > 0 && t[s.stage] !== undefined) t[s.stage] += s.qty; });
-  var ta = { 'K區': 0, 'B區': 0 }; rows.forEach(function (s) { if (s.qty > 0 && s.stage !== '未出瓶') ta[areaOf(s.b)] += s.qty; });
+  var ta = { 'K區': 0, 'B區': 0 }; rows.forEach(function (s) { if (s.qty > 0 && s.stage !== '未出瓶') { ta[areaOf(s.b)] += s.qty; if (isB4(s.b)) ta.B4 = (ta.B4 || 0) + s.qty; } });
   $('s_sum').innerHTML = ['小苗', '中苗', '大苗'].map(function (k) { return '<div>' + k + '<b>' + fmt(t[k]) + '</b></div>'; }).join('') + '<div>' + rows.length + ' 批<b>' + fmt(t['小苗'] + t['中苗'] + t['大苗']) + '</b></div>' +
-    '<div>K區<b>' + fmt(ta['K區']) + '</b></div><div>B區<b>' + fmt(ta['B區']) + '</b></div>';
+    '<div>K區<b>' + fmt(ta['K區']) + '</b></div><div>B區<b>' + fmt(ta['B區']) + '</b>' + (ta.B4 ? '<small style="display:block;font-size:13px">其中 B4 ' + fmt(ta.B4) + '</small>' : '') + '</div>';
   var I = function (no, k, w, val, mode, ph) {
     return '<input data-k="' + k + '" style="width:' + w + 'px;padding:7px 8px;font-size:17px' + (mode === 'n' ? ';text-align:right' : '') + '"' + (mode === 'n' ? ' inputmode="numeric"' : '') + ' value="' + esc(val) + '"' +
       (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' oninput="bulkSet(\'' + esc(no) + '\',\'' + k + '\',this.value)"' + (mode === 'd' ? ' onblur="if(rocDate(this.value))this.value=rocShow(this.value)"' : '') + '>';
@@ -903,8 +903,15 @@ function renderStock() {
   bulkSum();
 }
 /* 床位：會自動換行、長高，全部看得到，不用拖（顯示時用不斷行的「-」，E9-23 不會被拆成兩行） */
+/* B4（算在 B區裡）：床位 B4 開頭，或是開單給 B4 自動轉過去、床位還沒填的 */
+function isB4(b) {
+  if (String(b.beds || '').split(/[、,，\s]+/).some(function (x) { return /^B-?4/i.test(x); })) return true;
+  if (!b.src || String(b.beds || '').trim()) return false;
+  var no = String(b.src).replace(/-\d+$/, '');
+  return DATA.orders.some(function (o) { return String(o.no) === no && /^B-?4/i.test(String(o.customer || '').trim()); });
+}
 function bedBox(no, v) {
-  var s = findStock(no), ph = s && !String(v || '').trim() && s.b.area === 'B區' ? ' placeholder="B區待填"' : '';
+  var s = findStock(no), ph = s && !String(v || '').trim() && s.b.area === 'B區' ? ' placeholder="' + (isB4(s.b) ? 'B4' : 'B區') + '待填"' : '';
   return '<textarea data-k="beds" rows="1"' + ph + ' class="bedbox" oninput="autoH(this);bulkSet(\'' + esc(no) + '\',\'beds\',this.value.replace(/\u2011/g,\'-\'))">' + esc(String(v).replace(/-/g, '\u2011')) + '</textarea>';
 }
 function autoH(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
