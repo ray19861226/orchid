@@ -856,8 +856,24 @@ function selRefresh() {
   [].forEach.call(document.querySelectorAll('#s_list .selbox'), function (c) { c.checked = !!SEL[c.getAttribute('data-no')]; var tr = $('bkr' + c.getAttribute('data-no')); if (tr) tr.classList.toggle('sel', c.checked); });
   var n = selNos().length, a = $('selAll'), bar = $('selBar');
   if (a) { var all = document.querySelectorAll('#s_list .selbox'); a.checked = all.length > 0 && [].every.call(all, function (c) { return c.checked; }); }
-  if (bar) bar.innerHTML = n ? '已勾 <b>' + n + '</b> 批：在任何一批打字，其他勾的那幾批<b>同一欄會一起改</b>　<button class="btn small" onclick="SEL={};selRefresh()">取消勾選</button>' : '';
+  if (bar) {
+    // 勾選的批次裡有哪些客戶（代工）、進貨廠商，可以整家剔除
+    var ow = {}, vd = {};
+    selNos().forEach(function (k) { var x = findStock(k); if (!x) return; if (x.b.owner) ow[x.b.owner] = (ow[x.b.owner] || 0) + 1; if (x.b.vendor) vd[x.b.vendor] = (vd[x.b.vendor] || 0) + 1; });
+    var o2 = function (m, t, pre) { return Object.keys(m).sort().map(function (k) { return '<option value="' + pre + esc(k) + '">' + esc(k) + '（' + t + '，' + m[k] + ' 批）</option>'; }).join(''); };
+    bar.innerHTML = n ? '已勾 <b>' + n + '</b> 批：在任何一批打字，其他勾的那幾批<b>同一欄會一起改</b>　' +
+      '<select style="width:auto;display:inline-block;padding:6px 8px;font-size:16px;margin:0 6px" onchange="selDrop(this.value)"><option value="">剔除某一家（不勾）…</option>' +
+      (Object.keys(ow).length ? '<optgroup label="客戶（代工）">' + o2(ow, '客戶', 'o:') + '</optgroup>' : '') +
+      (Object.keys(vd).length ? '<optgroup label="進貨廠商">' + o2(vd, '廠商', 'v:') + '</optgroup>' : '') + '</select>' +
+      '<button class="btn small" onclick="SEL={};selRefresh()">取消勾選</button>' : '';
+  }
   if (bar) bar.style.display = n ? '' : 'none';
+}
+function selDrop(v) {
+  if (!v) return;
+  var f = v.slice(0, 2) === 'o:' ? 'owner' : 'vendor', name = v.slice(2);
+  selNos().forEach(function (k) { var x = findStock(k); if (x && String(x.b[f]) === name) SEL[k] = false; });
+  selRefresh();
 }
 function selAll(on) { [].forEach.call(document.querySelectorAll('#s_list .selbox'), function (c) { SEL[c.getAttribute('data-no')] = on; }); selRefresh(); }
 /* 按住 Shift 點：從上次點的那批到這批全部勾 */
