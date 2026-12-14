@@ -80,7 +80,7 @@
 
   /* ---------------- 出貨單（照舊 Excel：欄寬、列高、框線、合併儲存格） ---------------- */
   .sheetwrap { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; }
-  .form { position: relative; width: 207.7mm; zoom: var(--fz, 0.88); color: #000; font-family: Arial, "PMingLiU", "新細明體", sans-serif; }
+  .form { position: relative; width: 207.7mm; zoom: var(--fz, 0.85); color: #000; font-family: Arial, "PMingLiU", "新細明體", sans-serif; }
   .form table { border-collapse: collapse; table-layout: fixed; width: 207.7mm; }
   .form td { padding: 0 1.2mm; overflow: hidden; white-space: nowrap; vertical-align: middle; font-size: 12pt; }
   /* 欄位名稱：字平均分散對齊（像 Excel 的分散對齊），每一行冒號都對齊 */
@@ -112,12 +112,14 @@
   .form .fi { border: 0; border-radius: 0; width: 100%; height: 100%; min-height: 5.5mm; padding: 0 1mm; font: inherit; font-size: 12pt; background: #fff7cc; box-shadow: none; }
   .form .fi:focus { background: #ffe680; box-shadow: inset 0 0 0 2px var(--g); }
   .form .tbox { position: absolute; left: 126.2mm; top: 7.94mm; width: 66.8mm; background: #fff; font-family: "DFKai-SB", "BiauKai", "標楷體", "Kaiti TC", serif; font-size: 11pt; line-height: 1.25; padding: 1mm 2mm; white-space: normal; }
-  @page { size: A4 portrait; margin: 4mm 4mm 4mm 9mm; }
+  /* 三聯單 中一刀：9½" × 5½"（241 × 140 mm），橫的 */
+  @page { size: 241mm 140mm; margin: 3mm 4mm 3mm 8mm; }
   @media print {
     body { background: #fff; zoom: 1 !important; }
     body > *:not(#printArea) { display: none !important; }
     #printArea { display: block !important; }
-    .form { zoom: var(--fz, 0.88); }
+    .form { zoom: var(--fz, 0.85); }
+    #printArea .form + .form, #printArea > * + .form { page-break-before: always; }
   }
   #printArea { display: none; }
 </style>
@@ -654,7 +656,7 @@ function saveOrder(andPrint) {
   var p = call('apiSaveOrder', JSON.stringify(send));
   if (andPrint) {
     var po = JSON.parse(JSON.stringify(send)); po.no = wantNo; po.date = rocDate(o.date);
-    document.documentElement.style.setProperty('--fz', (0.88 * num(setting('列印縮放', '100')) / 100).toFixed(3));
+    document.documentElement.style.setProperty('--fz', (0.85 * num(setting('列印縮放', '100')) / 100).toFixed(3));
     $('printArea').innerHTML = orderHtml(wantNo, po, po.lines).html;
     window.print();
   }
@@ -709,7 +711,7 @@ function orderHtml(no, oIn, lsIn) {
 }
 function viewPrint(no) {
   var r = orderHtml(no), o = r.order;
-  document.documentElement.style.setProperty('--fz', (0.88 * num(setting('列印縮放', '100')) / 100).toFixed(3));
+  document.documentElement.style.setProperty('--fz', (0.85 * num(setting('列印縮放', '100')) / 100).toFixed(3));
   $('app').innerHTML = '<h2>出貨單 ' + esc(no) + (o.void === '是' ? ' <span class="tag x">已作廢</span>' : '') + (o.deduct === '否' ? ' <span class="tag">115年舊單（不扣庫存）</span>' : '') + '</h2>' +
     '<div class="bar"><button class="btn pri big" style="flex:2" onclick="doPrint()">🖨 列印</button></div>' +
     '<div class="bar"><button class="btn" onclick="ORDER=null;go(\'order\')">＋ 再開一張</button><button class="btn" onclick="go(\'order\',\'' + esc(no) + '\')">✏️ 修改</button>' +
