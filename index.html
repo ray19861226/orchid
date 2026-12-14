@@ -91,7 +91,10 @@
   .bedbox { width: 190px; min-height: 38px; padding: 6px 8px; font-size: 16px; line-height: 1.35; resize: none; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; font-family: inherit; display: block; }
   /* 庫存表左右拖的時候，品名固定在左邊 */
   table.gridnav tr > :first-child { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 var(--line); }
-  table.gridnav tr:first-child > :first-child { z-index: 2; }
+  table.gridnav tr:first-child > :first-child { z-index: 4; }
+  /* 表格自己捲動：往下捲時，標題列固定在上面 */
+  .gridwrap { overflow: auto; max-height: calc(var(--vh, 100vh) - 150px); border-bottom: 1px solid var(--line); }
+  table.gridnav th { position: sticky; top: 0; z-index: 3; background: var(--g2); }
   .form .lab { display: inline-block; width: 4.8em; text-align: justify; text-align-last: justify; white-space: nowrap; }
   .form td.labL, .form td.labR { overflow: hidden; font-size: 11.5pt; white-space: nowrap; }
   .form td.labL { text-align: left; padding: 0 0 0 1.5mm; }
@@ -260,6 +263,7 @@ function applyZoom() {
   if (w > 700) z = Math.min(1.4, Math.max(0.75, w / 1560));
   z = Math.round(z * zoomUser() * 100) / 100;
   document.body.style.zoom = z;
+  document.documentElement.style.setProperty('--vh', Math.round(window.innerHeight / z) + 'px');
   var el = document.getElementById('zoomPct'); if (el) el.textContent = Math.round(z * 100) + '%';
 }
 function setZoom(d) {
@@ -783,7 +787,7 @@ function renderStock() {
   var SP = function (no, k, x, def) { return '<div class="hint sub">規格 ' + I(no, k, 52, V(x, k, def)).replace('padding:7px 8px;font-size:17px', 'padding:1px 4px;font-size:13px;height:22px') + '</div>'; };
   var NEW = ' style="background:#eef4fb"';
   var ph = rocShow(BULK_DATE);
-  $('s_list').innerHTML = '<div style="overflow-x:auto"><table class="list gridnav"><tr><th>品名</th><th>階段</th><th>床位</th><th class="num">剩餘數量</th>' +
+  $('s_list').innerHTML = '<div class="gridwrap"><table class="list gridnav"><tr><th>品名</th><th>階段</th><th>床位</th><th class="num">剩餘數量</th>' +
     '<th>小苗<br>種植日期</th><th class="num">出瓶數</th><th>中苗<br>換盆日期</th><th class="num">換盆數</th><th>大苗<br>換盆日期</th><th class="num">換盆數</th><th class="num">良率</th>' +
     '<th style="background:#fdf1d8">死苗</th><th>結果</th></tr>' +
     rows.slice(0, 400).map(function (s) {
@@ -1013,7 +1017,7 @@ function renderIntake() {
       ' oninput="inSet(' + i + ',\'' + k + '\',this.value)"' + (extra || '') + '>';
   };
   var dt = ' onblur="if(rocDate(this.value))this.value=rocShow(this.value)"';
-  $('in_list').innerHTML = '<div style="overflow-x:auto"><table class="list gridnav"><tr><th>#</th><th>批號（自動）</th><th>品號 *</th><th>瓶數</th><th>進貨數量</th><th>床位</th><th>進貨日期</th><th>進貨廠商</th><th>型態</th><th>客戶（代工）</th>' +
+  $('in_list').innerHTML = '<div class="gridwrap"><table class="list gridnav"><tr><th>#</th><th>批號（自動）</th><th>品號 *</th><th>瓶數</th><th>進貨數量</th><th>床位</th><th>進貨日期</th><th>進貨廠商</th><th>型態</th><th>客戶（代工）</th>' +
     '<th style="background:#fdf1d8">種植日期</th><th style="background:#fdf1d8">小苗數量</th><th>備註</th></tr>' +
     IN.rows.map(function (r, i) {
       return '<tr><td class="hint">' + (i + 1) + '</td><td id="in_no' + i + '" class="hint" style="min-width:80px"></td>' +
