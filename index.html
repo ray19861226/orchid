@@ -841,6 +841,7 @@ function bulkDiff(no) {
   var filled = function (k) { return x[k] !== undefined && String(x[k]).trim() !== ''; };
   if (filled('dead')) d.dead = x.dead;
   if (filled('actual') && num(x.actual) !== s.qty) d.actual = x.actual;
+  if (d.dead !== undefined && d.actual !== undefined && num(d.actual) === s.qty - num(d.dead)) delete d.actual;   // 剩餘數量是死苗算出來的，只算一次死苗
   ['qM', 'qL', 'rM', 'rL', 'oQ', 'oD'].forEach(function (k) { if (filled(k)) d[k] = x[k]; });
   if (x.beds !== undefined && String(x.beds).trim() !== String(s.b.beds || '').trim()) d.beds = String(x.beds).trim();
   ['sDate', 'mDate', 'lDate'].forEach(function (k) { if (x[k] !== undefined && rocDate(x[k]) !== rocDate(s.b[k])) d[k] = x[k]; });
@@ -880,6 +881,17 @@ function bulkSet(no, k, v, noCopy) {
   BULK[no] = BULK[no] || {};
   BULK[no][k] = v;
   var s = findStock(no), el = $('bkres' + no), tr = $('bkr' + no);
+  /* 剩餘數量和死苗連動：剩餘改少了，少掉的直接算死苗；打死苗，剩餘數量也跟著變 */
+  if (s && (k === 'actual' || k === 'dead')) {
+    var other = k === 'actual' ? 'dead' : 'actual', ov = '';
+    if (String(v).trim() !== '') {
+      var diff = k === 'actual' ? s.qty - num(v) : s.qty - num(v);
+      ov = k === 'actual' ? (diff > 0 ? String(diff) : '') : String(diff);
+    }
+    BULK[no][other] = ov === '' && other === 'actual' ? undefined : ov;
+    var oe = tr && tr.querySelector('[data-k="' + other + '"]');
+    if (oe && document.activeElement !== oe) oe.value = other === 'actual' && ov === '' ? s.qty : ov;
+  }
   if (el) el.innerHTML = bulkResult(s);
   if (tr) tr.style.background = Object.keys(bulkDiff(no)).length ? '#fffbe8' : '';
   bulkSum();
