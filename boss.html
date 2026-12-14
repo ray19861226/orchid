@@ -50,6 +50,14 @@
   .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
   .tabs span { padding: 8px 16px; border-radius: 20px; border: 2px solid var(--g); color: var(--g); cursor: pointer; font-weight: 700; }
   .tabs span.on { background: var(--g); color: #fff; }
+  /* 每一批市價：整頁捲動，標題列黏在上面藍色橫條下方（手機太窄就在框裡捲） */
+  #lb .wrap { max-height: none; overflow: visible; }
+  #lb th { top: var(--hh, 56px); box-shadow: 0 1px 0 var(--line); }
+  @media (max-width: 900px) { #lb .wrap { max-height: calc(100vh - 140px); overflow: auto; } #lb th { top: 0; } }
+  th.so { cursor: pointer; user-select: none; }
+  th.so:hover { background: #c9dbef; }
+  th.so i { font-style: normal; color: var(--g); font-size: 13px; margin-left: 3px; }
+  #selbar { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; border-radius: 0; border-width: 2px 0 0; z-index: 8; justify-content: center; box-shadow: 0 -4px 14px rgba(0,0,0,.08); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
   .chip { padding: 8px 14px; border-radius: 99px; border: 1.5px solid #c5ccc6; background: #fff; font-size: 16px; cursor: pointer; user-select: none; }
   .chip.on { background: var(--g); border-color: var(--g); color: #fff; }
@@ -335,7 +343,8 @@ function tabSnap() {
 }
 /* ---------- 每一批市價：跟庫存表一樣的篩選＋勾選一起改 ---------- */
 function newF() { return { q: '', stage: '', area: '', type: '', pr: '', p: '', o: '', sp: '', y: '', from: '', to: '', ms: {} }; }
-var F = newF(), SEL = {}, LCUR = [], LASTI = -1;
+var F = newF(), SEL = {}, LCUR = [], LASTI = -1, SK = '', SD = 1;   // SK 排序欄位（空白＝日期舊到新），SD 1 小到大／-1 大到小
+function sortBy(k) { if (SK === k) SD = -SD; else { SK = k; SD = (k === 'qty' || k === 'value' || k === 'unit' || k === 'months') ? -1 : 1; } listBody(); }
 function setF(k, v) { F[k] = v; tabList(); }
 function tabList() {
   var R = VAL.rows, f = F;
@@ -363,10 +372,10 @@ function tabList() {
     dd('y', '年（種植／換盆日期）', '全部年份', years.slice().reverse(), yy) +
     dd('from', '跨年度：從', '最早', years, yy) + dd('to', '到', '現在', years, yy) + '</div>' +
     '<label>月（可以選好幾個，不選＝全部）</label><div class="chips" style="margin-top:2px">' + mchips +
-    '<button class="btn small" style="margin-left:8px" onclick="F=newF();SEL={};tabList()">清除全部條件</button></div></div>' +
+    '<button class="btn small" style="margin-left:8px" onclick="F=newF();SEL={};SK=\'\';SD=1;tabList()">清除全部條件</button></div></div>' +
     '<div id="lsum" class="sum sm"></div>' +
-    '<p class="hint" style="margin:10px 0 4px">「每株」格子直接打價錢按 Enter 就存好（那一批變<b style="background:#fffbe6">黃色</b>，只有那批照你打的算；按「還原」回到照價目表）。<b>一次改很多批：</b>先用上面條件篩出來 → 勾左邊（最上面的勾＝全選、按住 Shift 勾＝連續一段）→ 在藍色列打每株價按「套用」。換盆到下一個階段後會自動回到照價目表。</p>' +
-    '<div id="selbar" class="selbar" style="display:none"></div><div id="lb"></div>';
+    '<p class="hint" style="margin:10px 0 4px">「每株」格子直接打價錢按 Enter 就存好（那一批變<b style="background:#fffbe6">黃色</b>，只有那批照你打的算；按「還原」回到照價目表）。<b>點表格標題可以排序（再點一下反過來）。<b>一次改很多批：</b>先用上面條件篩出來 → 勾左邊（最上面的勾＝全選、按住 Shift 勾＝連續一段）→ 在藍色列打每株價按「套用」。換盆到下一個階段後會自動回到照價目表。</p>' +
+    '<div id="selbar" class="selbar" style="display:none"></div><div id="lb"></div><div style="height:80px"></div>';
   listBody();
 }
 function listRows() {
@@ -389,9 +398,18 @@ function listRows() {
     if (ms.length && ms.indexOf(d[1]) < 0) return false;
     var h = [r.no, r.product, r.owner, r.vendor, r.beds, r.stage, r.spec, r.type, r.area].join(' ').toLowerCase();
     return w.every(function (x) { return h.indexOf(x) >= 0; });
-  }).sort(function (a, b) {   // 跟庫存表一樣：日期由舊到新，同一天照品名、批號
-    var da = num(String(rocDate(a.date) || '').replace(/\./g, '')), db = num(String(rocDate(b.date) || '').replace(/\./g, ''));
-    return (da - db) || String(a.product).localeCompare(String(b.product)) || String(a.no).localeCompare(String(b.no), 'zh-TW', { numeric: true });
+  }).sort(function (a, b) {
+    var dt = function (r) { return num(String(rocDate(r.date) || '').replace(/\./g, '')); };
+    var tie = (dt(a) - dt(b)) || String(a.product).localeCompare(String(b.product)) || String(a.no).localeCompare(String(b.no), 'zh-TW', { numeric: true });
+    if (!SK) return tie;   // 預設跟庫存表一樣：日期由舊到新，同一天照品名、批號
+    var v = function (r) {
+      if (SK === 'date') return dt(r);
+      if (SK === 'stage') return { '未出瓶': 0, '小苗': 1, '中苗': 2, '大苗': 3 }[r.stage];
+      if (SK === 'unit') return r.unit === null ? -1 : r.unit;
+      return r[SK];
+    };
+    var x = v(a), y = v(b), c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x || '').localeCompare(String(y || ''), 'zh-TW', { numeric: true });
+    return c * SD || tie;
   });
 }
 function listBody() {
@@ -406,7 +424,9 @@ function listBody() {
     '<div>我改過的<b>' + fx + '</b><small>批</small></div>' +
     '<div>未定價<b' + (nq ? ' class="warn"' : '') + '>' + fmt(nq) + '</b><small>株（不算進市價）</small></div>';
   var allOn = L.length && L.every(function (r) { return SEL[r.no]; });
-  $('lb').innerHTML = L.length ? '<div class="wrap"><table><tr><th class="ck"><input type="checkbox" id="ckall"' + (allOn ? ' checked' : '') + ' onclick="selAll(this.checked)" title="全選／全不選（篩出來的）"></th><th>品名</th><th>階段</th><th>床位</th><th class="n">株數</th><th>種植／換盆日期</th><th class="n">養了幾個月</th><th class="n">每株</th><th class="n">市價</th></tr>' +
+  $('lb').innerHTML = L.length ? '<div class="wrap"><table><tr><th class="ck"><input type="checkbox" id="ckall"' + (allOn ? ' checked' : '') + ' onclick="selAll(this.checked)" title="全選／全不選（篩出來的）"></th>' + [['product', '品名'], ['stage', '階段'], ['beds', '床位'], ['qty', '株數', 1], ['date', '種植／換盆日期'], ['months', '養了幾個月', 1], ['unit', '每株', 1], ['value', '市價', 1]].map(function (c) {
+      return '<th class="so' + (c[2] ? ' n' : '') + '" onclick="sortBy(\'' + c[0] + '\')" title="點一下排序，再點一下反過來">' + c[1] + '<i>' + (SK === c[0] ? (SD > 0 ? '▲' : '▼') : '⇅') + '</i></th>';
+    }).join('') + '</tr>' +
     L.map(function (r, i) {
       var no = esc(JSON.stringify(String(r.no))), stg = esc(JSON.stringify(r.stage));
       var inp = '<input class="u" value="' + (r.unit === null ? '' : r.unit) + '" placeholder="未定價" onfocus="this.select()" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="setFix(' + no + ',' + stg + ',this.value)">';
@@ -483,6 +503,8 @@ function setFix(no, stage, v) {
     window.scrollTo(0, y); var w2 = document.querySelector('#lb .wrap'); if (w2) w2.scrollTop = wy;
   }).catch(function (e) { busy(false); alert(e.message); });
 }
+function setHH() { var h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--hh', h.offsetHeight + 'px'); }
+window.addEventListener('resize', setHH); setHH();
 load();
 </script>
 </body>
