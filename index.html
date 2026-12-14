@@ -258,7 +258,7 @@ function calcValue(stock, prices, today, fix) {
     // 老闆對這一批自己改過的每株價（只在同一個階段有效，換盆到下一階段就回到價目表）
     var auto = unit, f = fix[s.b.no], fixed = !!(f && f.stage === s.stage && f.unit !== '' && f.unit !== null && f.unit !== undefined);
     if (fixed) unit = num(f.unit);
-    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, auto: auto, fixed: fixed, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '', area: areaOf(s.b) };
+    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, auto: auto, fixed: fixed, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '', vendor: s.b.vendor || '', area: areaOf(s.b) };
     rows.push(r);
     var A = t.area[r.area]; A.qty += q; A.value += r.value; if (unit === null) A.noPriceQty += q;
     if (unit === null) { t.noPrice++; t.noPriceQty += q; }
