@@ -253,7 +253,7 @@ function calcValue(stock, prices, today, fix) {
       unit = num(p.base) + num(p.monthly) * (mx ? Math.min(m, mx) : m);
       if (mx && m >= mx) unit = full;
       if (hasFull && num(p.monthly) > 0) unit = Math.min(unit, full);
-      unit = Math.round(unit * 100) / 100;
+      unit = Math.floor(unit + 1e-9);   // 每株整數，無條件捨去
     }
     // 老闆對這一批自己改過的每株價（只在同一個階段有效，換盆到下一階段就回到價目表）
     var auto = unit, f = fix[s.b.no], fixed = !!(f && f.stage === s.stage && f.unit !== '' && f.unit !== null && f.unit !== undefined);

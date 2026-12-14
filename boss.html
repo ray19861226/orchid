@@ -174,7 +174,7 @@ function calcValue(stock, prices, today, fix) {
       unit = num(p.base) + num(p.monthly) * (mx ? Math.min(m, mx) : m);
       if (mx && m >= mx) unit = full;
       if (hasFull && num(p.monthly) > 0) unit = Math.min(unit, full);
-      unit = Math.round(unit * 100) / 100;
+      unit = Math.floor(unit + 1e-9);   // 每株整數，無條件捨去
     }
     // 老闆對這一批自己改過的每株價（只在同一個階段有效，換盆到下一階段就回到價目表）
     var auto = unit, f = fix[s.b.no], fixed = !!(f && f.stage === s.stage && f.unit !== '' && f.unit !== null && f.unit !== undefined);
@@ -276,7 +276,7 @@ function tabPrice() {
   var L = priceRows();
   L.sort(function (a, b) { return (ORD[a.stage] - ORD[b.stage]) || String(a.spec).localeCompare(String(b.spec)) || a.type.localeCompare(b.type) || (b.owner ? 1 : 0) - (a.owner ? 1 : 0); });
   var I = function (i, k, cls) { return '<input class="' + (cls || '') + '" value="' + esc(L[i][k]) + '" oninput="PL[' + i + '].' + k + '=this.value;$(\'pf' + i + '\').textContent=fullOf(PL[' + i + '])">'; };
-  $('tab').innerHTML = '<p class="hint">每株市價＝<b>起始＋每月×養了幾個月</b>，養到「最多月數」以後就固定是<b>滿月價</b>，不再往上加（例：2.8 自購超過 6 個月一律 45）。月數從那個階段的種植／換盆日期算到今天，<b>算滿幾個月就幾個月</b>（不滿一個月不算，例：11/14 種的，到 12/13 是 0 個月、12/14 才算 1 個月）。<br><b>最多月數</b>和<b>滿月價</b>填一個就好（例：大苗起始 60、每月 6、滿月價 90＝加到 90 就停）。「規格」空白＝全部規格；「客戶」空白＝這種苗全部適用；有填客戶的（例如昶豐）比較優先。紅色的是現在有庫存、但還沒定價的。</p>' +
+  $('tab').innerHTML = '<p class="hint">每株市價＝<b>起始＋每月×養了幾個月</b>，養到「最多月數」以後就固定是<b>滿月價</b>，不再往上加（例：2.8 自購超過 6 個月一律 45）。月數從那個階段的種植／換盆日期算到今天，<b>算滿幾個月就幾個月</b>，算出來的每株價小數點以下也捨去（不滿一個月不算，例：11/14 種的，到 12/13 是 0 個月、12/14 才算 1 個月）。<br><b>最多月數</b>和<b>滿月價</b>填一個就好（例：大苗起始 60、每月 6、滿月價 90＝加到 90 就停）。「規格」空白＝全部規格；「客戶」空白＝這種苗全部適用；有填客戶的（例如昶豐）比較優先。紅色的是現在有庫存、但還沒定價的。</p>' +
     '<div class="wrap"><table><tr><th>階段</th><th>規格</th><th>型態</th><th>客戶</th><th class="n">起始</th><th class="n">每月</th><th class="n">最多月數</th><th class="n">滿月價</th><th class="n">目前株數</th><th class="n">目前市價</th><th></th></tr>' +
     L.map(function (p, i) {
       var u = p._new ? null : usage(p), np = p._new || p.base === '';
