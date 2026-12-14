@@ -232,7 +232,8 @@ function priceFor(prices, stage, spec, type, owner) {
   });
   return best;
 }
-function calcValue(stock, prices, today) {
+function calcValue(stock, prices, today, fix) {
+  fix = fix || {};
   var now = today ? rocToDate(today) : new Date(), rows = [], t = { self: 0, toll: 0, selfQty: 0, tollQty: 0, noPrice: 0, noPriceQty: 0, area: { 'K區': { value: 0, qty: 0, noPriceQty: 0 }, 'B區': { value: 0, qty: 0, noPriceQty: 0 } } };
   (stock || []).forEach(function (s) {
     var raw = s.stage === '未出瓶', q = raw ? num(s.b.flaskQty) : Math.max(num(s.qty), 0);
@@ -249,7 +250,10 @@ function calcValue(stock, prices, today) {
       if (hasFull && num(p.monthly) > 0) unit = Math.min(unit, full);
       unit = Math.round(unit * 100) / 100;
     }
-    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '', area: areaOf(s.b) };
+    // 老闆對這一批自己改過的每株價（只在同一個階段有效，換盆到下一階段就回到價目表）
+    var auto = unit, f = fix[s.b.no], fixed = !!(f && f.stage === s.stage && f.unit !== '' && f.unit !== null && f.unit !== undefined);
+    if (fixed) unit = num(f.unit);
+    var r = { no: s.b.no, product: s.b.product, stage: s.stage, spec: spec, type: type, owner: s.b.owner || '', qty: q, months: Math.round(m * 10) / 10, unit: unit, auto: auto, fixed: fixed, value: unit === null ? 0 : Math.round(unit * q), date: raw ? s.b.date : s.date, beds: s.b.beds || '', area: areaOf(s.b) };
     rows.push(r);
     var A = t.area[r.area]; A.qty += q; A.value += r.value; if (unit === null) A.noPriceQty += q;
     if (unit === null) { t.noPrice++; t.noPriceQty += q; }
