@@ -1021,7 +1021,7 @@ function renderIntake() {
     '<th style="background:#fdf1d8">種植日期</th><th style="background:#fdf1d8">小苗數量</th><th>備註</th></tr>' +
     IN.rows.map(function (r, i) {
       return '<tr><td class="hint">' + (i + 1) + '</td><td id="in_no' + i + '" class="hint" style="min-width:80px"></td>' +
-        '<td>' + I(i, 'product', 130, ' list="dl_p" autocomplete="off"') + '</td><td>' + I(i, 'flaskText', 110) + '</td><td>' + I(i, 'flaskQty', 90, ' inputmode="numeric"') + '</td>' +
+        '<td>' + I(i, 'product', 130, ' list="dl_p" autocomplete="off"') + '</td><td>' + I(i, 'flaskText', 110) + '</td><td>' + I(i, 'flaskQty', 90, ' inputmode="numeric" onfocus="this.dataset.old=this.value;this.value=\'\'" onblur="if(this.value===\'\'&&this.dataset.old)this.value=this.dataset.old"') + '</td>' +
         '<td>' + I(i, 'beds', 110) + '</td><td>' + I(i, 'date', 110, dt) + '</td><td>' + I(i, 'vendor', 90, ' list="dl_v"') + '</td>' +
         '<td><select data-k="type" style="width:84px;padding:7px 4px;font-size:16px" onchange="inSet(' + i + ',\'type\',this.value)"><option value="">' + esc(IN.def.type) + '</option><option' + (r.type === '自購' ? ' selected' : '') + '>自購</option><option' + (r.type === '代工' ? ' selected' : '') + '>代工</option></select></td>' +
         '<td>' + I(i, 'owner', 100, ' list="dl_o"') + '</td><td>' + I(i, 'sDate', 110, dt) + '</td><td>' + I(i, 'sQty', 90, ' inputmode="numeric"') + '</td><td>' + I(i, 'note', 120) + '</td></tr>';
