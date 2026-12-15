@@ -121,6 +121,9 @@
     #printArea .form + .form, #printArea > * + .form { page-break-before: always; }
   }
   #printArea { display: none; }
+  table.list th.so { cursor: pointer; user-select: none; }
+  table.list th.so:hover { background: #d4e4d0; }
+  table.list th.so i { font-style: normal; color: var(--g); font-size: 13px; margin-left: 3px; }
 </style>
 </head>
 <body>
@@ -824,6 +827,36 @@ var BULK = {}, BULK_DATE = '';
 function newFilter() { return { area: '', stage: '', type: '', all: false, q: '', y: '', ms: {}, p: '', o: '', from: '', to: '' }; }
 var SF = null;
 /* 庫存用的日期：目前階段的種植／換盆日期；還沒出瓶的用進貨日期 */
+/* 庫存表點標題排序：第一次小到大，再點大到小，第三次回到原本（日期舊到新） */
+var SSK = '', SSD = 1;
+var STAGE_ORD = { '未出瓶': 0, '小苗': 1, '中苗': 2, '大苗': 3 };
+function stockSort(k) {
+  if (SSK !== k) { SSK = k; SSD = 1; } else if (SSD === 1) SSD = -1; else SSK = '';
+  renderStock();
+}
+function stockSortVal(s, k) {
+  var b = s.b, d = function (v) { var r = rocDate(v); return /^\d+\.\d\d\.\d\d$/.test(r) ? num(r.replace(/\./g, '')) : null; };
+  var n = function (v) { return v === '' || v === null || v === undefined ? null : num(v); };
+  switch (k) {
+    case 'product': return String(b.product || '') || null;
+    case 'stage': return STAGE_ORD[s.stage] !== undefined ? STAGE_ORD[s.stage] : 9;
+    case 'beds': return String(b.beds || '').trim() || null;
+    case 'qty': return s.stage === '未出瓶' ? null : s.qty;
+    case 'sDate': return s.inS ? d(b.sDate) : null;
+    case 'sQty': return s.inS ? n(b.sQty) : null;
+    case 'mDate': return s.inM ? d(b.mDate) : null;
+    case 'sRepot': return s.inM ? n(b.sRepot) : null;
+    case 'lDate': return s.inL ? d(b.lDate) : null;
+    case 'mRepot': return s.inL ? n(b.mRepot) : null;
+    case 'yield': return s.yieldAll === null || s.yieldAll === undefined ? null : s.yieldAll;
+    case 'note': return String(b.note || '').trim() || null;
+  }
+  return null;
+}
+function stockTh(k, label, cls, style) {
+  return '<th class="so' + (cls ? ' ' + cls : '') + '"' + (style ? ' style="' + style + '"' : '') + ' onclick="stockSort(\'' + k + '\')" title="點一下排序，再點一下反過來，第三下回到原本">' + label +
+    '<i>' + (SSK === k ? (SSD > 0 ? '▲' : '▼') : '⇅') + '</i></th>';
+}
 function stockDate(s) { return rocDate(s.date) || rocDate(s.b.date) || ''; }
 function viewStock() {
   SF = SF || newFilter();
@@ -895,7 +928,13 @@ function stockRows() {
     if (f.o && s.b.owner !== f.o) return false;
     var hay = [s.b.product, s.b.no, s.b.beds, s.b.owner, s.b.vendor, s.spec, rocShow(s.date), s.b.note].join(' ').toLowerCase();
     return q.every(function (w) { return hay.indexOf(w) >= 0; });
-  }).sort(function (a, b) {   // 照日期由舊到新，同一天再照品名、批號
+  }).sort(function (a, b) {   // 有點標題就照那一欄（空白的排最後），不然照日期由舊到新，同一天再照品名、批號
+    if (SSK) {
+      var va = stockSortVal(a, SSK), vb = stockSortVal(b, SSK);
+      if (va === null && vb !== null) return 1;
+      if (vb === null && va !== null) return -1;
+      if (va !== null && va !== vb) return SSD * (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'zh-Hant', { numeric: true }));
+    }
     return (num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, ''))) || String(a.b.product).localeCompare(String(b.b.product)) || String(a.b.no).localeCompare(String(b.b.no));
   });
 }
@@ -914,9 +953,10 @@ function renderStock() {
   var SP = function (no, k, x, def) { return '<div class="hint sub">規格 ' + I(no, k, 52, V(x, k, def)).replace('padding:7px 8px;font-size:17px', 'padding:1px 4px;font-size:13px;height:22px') + '</div>'; };
   var NEW = ' style="background:#eef4fb"';
   var ph = rocShow(BULK_DATE);
-  $('s_list').innerHTML = '<div class="gridwrap"><table class="list gridnav"><tr><th><label style="display:flex;gap:6px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" id="selAll" style="width:20px;height:20px" onclick="selAll(this.checked)" title="全部勾選"' + (rows.length && rows.slice(0, 400).every(function (s) { return SEL[s.b.no]; }) ? ' checked' : '') + '>品名</label></th><th>階段</th><th>床位</th><th class="num">剩餘數量</th>' +
-    '<th>小苗<br>種植日期</th><th class="num">出瓶數</th><th>中苗<br>換盆日期</th><th class="num">換盆數</th><th>大苗<br>換盆日期</th><th class="num">換盆數</th><th class="num">良率</th>' +
-    '<th style="background:#fdf1d8">死苗</th><th style="min-width:180px">備註</th><th>結果</th></tr>' +
+  $('s_list').innerHTML = '<div class="gridwrap"><table class="list gridnav"><tr><th><div style="display:flex;gap:6px;align-items:center"><label style="cursor:pointer;margin:0;display:flex"><input type="checkbox" id="selAll" style="width:20px;height:20px" onclick="selAll(this.checked)" title="全部勾選"' + (rows.length && rows.slice(0, 400).every(function (s) { return SEL[s.b.no]; }) ? ' checked' : '') + '></label><span class="so" onclick="stockSort(\'product\')" style="cursor:pointer" title="點一下排序，再點一下反過來，第三下回到原本">品名<i style="font-style:normal;color:var(--g);font-size:13px;margin-left:3px">' + (SSK === 'product' ? (SSD > 0 ? '▲' : '▼') : '⇅') + '</i></span></div></th>' +
+    stockTh('stage', '階段') + stockTh('beds', '床位') + stockTh('qty', '剩餘數量', 'num') +
+    stockTh('sDate', '小苗<br>種植日期') + stockTh('sQty', '出瓶數', 'num') + stockTh('mDate', '中苗<br>換盆日期') + stockTh('sRepot', '換盆數', 'num') + stockTh('lDate', '大苗<br>換盆日期') + stockTh('mRepot', '換盆數', 'num') + stockTh('yield', '良率', 'num') +
+    '<th style="background:#fdf1d8">死苗</th>' + stockTh('note', '備註', '', 'min-width:180px') + '<th>結果</th></tr>' +
     rows.slice(0, 400).map(function (s) {
       var no = s.b.no, b = s.b, x = BULK[no] || {}, st = s.stage;
       var notOut = st === '未出瓶';
