@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蝴蝶蘭溫室互動式床位平面圖與排程調控系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'] },
+          colors: {
+            sage: {
+              50: '#f4f7f3', 100: '#e5ece3', 200: '#cbd9c7', 300: '#a6bfa0',
+              400: '#7d9e76', 500: '#5b8054', 600: '#456540', 700: '#375134',
+              800: '#2d412b', 900: '#253624'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .selection-marquee {
+      position: fixed;
+      border: 2px solid #059669;
+      background-color: rgba(16, 185, 129, 0.16);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 4px 12px rgba(5, 150, 105, 0.2);
+      pointer-events: none;
+      z-index: 9999;
+      border-radius: 6px;
+    }
+    .blueprint-scroll::-webkit-scrollbar { height: 10px; width: 10px; }
+    .blueprint-scroll::-webkit-scrollbar-track { background: #e5ece3; border-radius: 6px; }
+    .blueprint-scroll::-webkit-scrollbar-thumb { background: #94a890; border-radius: 6px; }
+    .blueprint-scroll::-webkit-scrollbar-thumb:hover { background: #5b8054; }
+    .bed-card {
+      transition: height 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.12s ease, box-shadow 0.12s ease, opacity 0.15s ease;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    button, label, input, select { touch-action: manipulation; }
+    .bed-card:hover { transform: translateY(-1px); box-shadow: 0 6px 14px -3px rgba(30, 70, 32, 0.18); z-index: 20; }
+    .bed-card.selected { outline: 3px solid #059669; outline-offset: 1px; box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.24); z-index: 25; }
+    .bed-card.marquee-preview { outline: 2px dashed #10b981; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2); z-index: 24; }
+    .aisle-hatch { background-image: repeating-linear-gradient(-45deg, #f1f5f9, #f1f5f9 6px, #e2e8f0 6px, #e2e8f0 12px); }
+    body.is-marquee-dragging { user-select: none !important; -webkit-user-select: none !important; cursor: crosshair !important; }
+  </style>
+</head>
+<body class="bg-[#f4f7f3] text-slate-800 font-sans antialiased selection:bg-sage-200 selection:text-sage-900">
+
+  <noscript>
+    <div style="background:#991b1b;color:#fff;padding:14px 16px;font-size:14px;font-weight:bold;text-align:center;">
+      ⚠️ 請使用 Safari 或 Chrome 瀏覽器開啟此檔案，以啟用互動功能。
+    </div>
+  </noscript>
+
+  <div id="jsErrorBanner" class="hidden bg-rose-700 text-white px-4 py-3 text-xs sm:text-sm font-bold flex items-center justify-between gap-2">
+    <span id="jsErrorText">系統初始化發生異常</span>
+    <button type="button" onclick="location.reload()" class="px-2.5 py-1 rounded bg-white text-rose-800 text-xs font-bold shrink-0">重新整理</button>
+  </div>
+
+  <div id="marqueeBox" class="selection-marquee hidden"></div>
+  <div id="toastContainer" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Firebase 雲端即時同步設定 Modal -->
+  <div id="firebaseModalOverlay" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden pointer-events-none items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-sage-200 overflow-hidden my-auto">
+      <div class="bg-gradient-to-r from-sage-800 to-emerald-800 px-6 py-4 flex items-center justify-between text-white">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xl">☁️</span>
+          <div>
+            <h3 class="text-base font-bold">團隊雲端秒級即時同步設定（Firebase Realtime Database）</h3>
+            <p class="text-[11px] text-emerald-100">手機、平板與電腦免重新整理自動同步同一份床位排程</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeFirebaseModal()" class="text-white/80 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+        <div id="fbModalStatusBanner" class="rounded-xl p-3.5 border bg-amber-50 border-amber-200 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span id="fbModalStatusDot" class="w-3 h-3 rounded-full bg-amber-500 shrink-0"></span>
+            <div>
+              <div id="fbModalStatusTitle" class="text-xs font-bold text-slate-800">目前為單機離線模式（僅儲存於本機瀏覽器）</div>
+              <div id="fbModalStatusSub" class="text-[11px] text-slate-600 mt-0.5">貼上免費的 Firebase 資料庫網址後，即可與團隊即時同步。</div>
+            </div>
+          </div>
+          <button type="button" id="btnDisconnectFb" onclick="disconnectFirebase()" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-100 text-rose-700 hover:bg-rose-200 transition shrink-0">中斷連線</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Firebase Realtime Database 網址 *</label>
+            <input type="url" id="fbUrlInput" oninput="refreshShareUrlPreview()" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-emerald-600" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">您的顯示暱稱</label>
+            <input type="text" id="fbOperatorInput" placeholder="例如：廠長 / 現場班長" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-emerald-600" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" onclick="saveAndConnectFirebase()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition">儲存並啟動秒級同步</button>
+          <button type="button" onclick="pushFullStateToFirebase(true)" class="px-3.5 py-2 rounded-xl bg-sage-100 hover:bg-sage-200 text-sage-800 text-xs font-semibold transition">立即將本機資料上傳覆蓋雲端</button>
+        </div>
+
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-900">🔗 一鍵產生團隊同步網址（貼到 LINE 群組即用）</span>
+            <span class="text-[11px] text-emerald-700">同事點開自動連線</span>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button type="button" onclick="copyTeamShareLink(false)" class="px-3.5 py-2 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-bold shadow-2xs transition">📋 複製「可編輯團隊連結」</button>
+            <button type="button" onclick="copyTeamShareLink(true)" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold shadow-2xs transition">👁️ 複製「現場唯讀查看連結」</button>
+          </div>
+          <div id="shareUrlPreviewBox" class="hidden pt-1">
+            <input type="text" id="shareUrlPreviewInput" readonly class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-[11px] font-mono text-slate-600" />
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+          <h4 class="text-xs font-bold text-slate-800">📖 如何 3 分鐘免費取得 Firebase 即時資料庫網址？</h4>
+          <ol class="text-xs text-slate-600 space-y-1.5 list-decimal list-inside leading-relaxed">
+            <li>開啟 <a href="https://console.firebase.google.com/" target="_blank" rel="noopener" class="text-emerald-700 underline font-semibold">console.firebase.google.com</a> 並登入 Google 帳號，點擊<strong>「新增專案」</strong>。</li>
+            <li>左側選單點選<strong>「建置 (Build)」＞「Realtime Database」</strong>，按<strong>「建立資料庫」</strong>。</li>
+            <li>地區選<strong>「新加坡 (asia-southeast1)」</strong>，安全規則選<strong>「以測試模式啟動 (Start in test mode)」</strong>。</li>
+            <li>複製畫面中央上方那串 <code class="bg-white px-1 rounded border text-emerald-800">https://xxxxx-default-rtdb.asia-southeast1.firebasedatabase.app</code> 網址貼入上方即可。</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 確認操作 Modal -->
+  <div id="modalOverlay" class="fixed inset-0 bg-slate-900/45 backdrop-blur-xs z-50 hidden pointer-events-none items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-sage-200">
+      <div class="flex items-center gap-3 mb-3">
+        <div id="modalIcon" class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-lg font-bold">!</div>
+        <h3 id="modalTitle" class="text-lg font-bold text-slate-800">確認操作</h3>
+      </div>
+      <p id="modalMessage" class="text-sm text-slate-600 leading-relaxed mb-6 whitespace-pre-line">確定要執行此動作嗎？</p>
+      <div class="flex justify-end gap-2.5">
+        <button type="button" id="modalCancelBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">取消</button>
+        <button type="button" id="modalConfirmBtn" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-sage-700 hover:bg-sage-800 transition">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 頂部導覽與 KPI 儀表板 -->
+  <header class="bg-white border-b border-sage-200 sticky top-0 z-30 shadow-2xs">
+    <div class="max-w-[1640px] mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sage-600 to-sage-800 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-bold text-slate-800 tracking-tight">蝴蝶蘭溫室互動式床位平面圖與排程調控系統</h1>
+              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-sage-100 text-sage-800 border border-sage-200">2.8吋 6個月出貨 · 1.7吋 5個月換盆</span>
+              <span id="readOnlyBadge" class="hidden px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-800 text-white">👁️ 現場唯讀查看模式</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+              <span>全園 202 實床 + 2 格苗走 · 依實測橫向排數等比例顯示高低輪廓</span>
+              <span>·</span>
+              <span id="jsReadyBadge" class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-semibold">✅ 互動系統就緒</span>
+              <span>·</span>
+              <span id="saveStatusText" class="text-emerald-600 font-medium">已自動儲存於本機</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <a href="./" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-sage-50 text-sage-800 border border-sage-300 transition">← 回庫存系統</a>
+          <button type="button" id="btnFirebaseSync" onclick="openFirebaseModal()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-1.5 shadow-2xs">
+            <span id="fbHeaderDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span id="fbHeaderText">單機離線（設定雲端同步）</span>
+          </button>
+          <button type="button" id="btnSelectAllZone" onclick="selectAllInCurrentZone()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sage-100 hover:bg-sage-200 text-sage-800 border border-sage-200 transition">全選本區床位</button>
+          <button type="button" id="btnExportCSV" onclick="exportScheduleCSV()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition flex items-center gap-1"><span>📊</span> 匯出 CSV 報表</button>
+          <button type="button" id="btnExportJSON" onclick="exportBackupJSON()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition flex items-center gap-1"><span>💾</span> 匯出備份</button>
+          <label id="btnImportJSON" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer flex items-center gap-1">
+            <span>📂</span> 匯入還原
+            <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+          </label>
+          <button type="button" id="btnResetDefaults" onclick="confirmResetDefaults()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">重置核定預設</button>
+        </div>
+      </div>
+
+      <!-- KPI 儀表板 -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mt-3 pt-3 border-t border-slate-100">
+        <div class="bg-sage-50 rounded-xl px-3.5 py-2 border border-sage-200/70">
+          <div class="text-[11px] font-medium text-sage-700 flex items-center justify-between">
+            <span>全園目前總排程株數</span>
+            <span id="kpiUtilization" class="font-bold text-sage-800">0%</span>
+          </div>
+          <div class="text-lg sm:text-xl font-bold text-slate-800 mt-0.5" id="kpiTotalPlants">0</div>
+          <div class="text-[10px] text-slate-500 mt-0.5" id="kpiOccupiedBeds">已排入 0 / 202 床</div>
+        </div>
+        <div class="bg-emerald-50/70 rounded-xl px-3.5 py-2 border border-emerald-200/70">
+          <div class="text-[11px] font-medium text-emerald-800">2.8吋中苗（6個月出貨）</div>
+          <div class="text-lg sm:text-xl font-bold text-emerald-950 mt-0.5" id="kpiSpec28">0</div>
+          <div class="text-[10px] text-emerald-700 mt-0.5" id="kpiSpec28Cap">上限 451,944 株 (160床)</div>
+        </div>
+        <div class="bg-sky-50/70 rounded-xl px-3.5 py-2 border border-sky-200/70">
+          <div class="text-[11px] font-medium text-sky-800">1.7吋小苗（5個月換盆）</div>
+          <div class="text-lg sm:text-xl font-bold text-sky-950 mt-0.5" id="kpiSpec17">0</div>
+          <div class="text-[10px] text-sky-700 mt-0.5" id="kpiSpec17Cap">上限 377,845 株 (42床)</div>
+        </div>
+        <div class="bg-amber-50/70 rounded-xl px-3.5 py-2 border border-amber-200/70">
+          <div class="text-[11px] font-medium text-amber-800">3.0吋 / 3.5·3.6吋大苗</div>
+          <div class="text-lg sm:text-xl font-bold text-amber-950 mt-0.5" id="kpiSpec3035">0</div>
+          <div class="text-[10px] text-amber-700 mt-0.5">可隨時點選床位切換調整</div>
+        </div>
+        <div class="bg-rose-50/75 rounded-xl px-3.5 py-2 border border-rose-200/80">
+          <div class="text-[11px] font-medium text-rose-800 flex items-center justify-between">
+            <span>🚚 30天內預計出貨</span>
+            <span class="text-[10px] font-bold text-rose-600">2.8吋·6個月</span>
+          </div>
+          <div class="text-lg sm:text-xl font-bold text-rose-700 mt-0.5" id="kpiShip30">0</div>
+          <div class="text-[10px] text-rose-600 mt-0.5" id="kpiShip30Beds">共 0 床屆期出貨</div>
+        </div>
+        <div class="bg-orange-50/80 rounded-xl px-3.5 py-2 border border-orange-200/80">
+          <div class="text-[11px] font-medium text-orange-800 flex items-center justify-between">
+            <span>🪴 30天內預計換盆</span>
+            <span class="text-[10px] font-bold text-orange-600">1.7吋·5個月</span>
+          </div>
+          <div class="text-lg sm:text-xl font-bold text-orange-700 mt-0.5" id="kpiRepot30">0</div>
+          <div class="text-[10px] text-orange-700 mt-0.5" id="kpiRepot30Need">約需 0 床 2.8吋接苗</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主工作區 -->
+  <main class="max-w-[1640px] mx-auto px-4 sm:px-6 py-4">
+    <div class="flex flex-col xl:flex-row gap-5 items-start">
+
+      <!-- 左側：溫室平面圖主視窗 -->
+      <section class="w-full xl:flex-1 bg-white rounded-2xl border border-sage-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-sage-50/80 border-b border-sage-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-sage-200 shadow-2xs">
+            <button type="button" id="tabZoneC" onclick="switchZone('C')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-sage-700 text-white shadow-2xs">C 區 <span class="text-[11px] font-normal opacity-90">(64床)</span></button>
+            <button type="button" id="tabZoneD" onclick="switchZone('D')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:bg-sage-50">D 區 <span class="text-[11px] font-normal opacity-80">(66床+2走)</span></button>
+            <button type="button" id="tabZoneE" onclick="switchZone('E')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:bg-sage-50">E 區 <span class="text-[11px] font-normal opacity-80">(72床)</span></button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-sage-200 text-xs">
+              <span class="text-slate-500 font-medium">藍圖比例:</span>
+              <input type="range" id="blueprintScaleRange" min="70" max="150" step="10" value="100" oninput="updateBlueprintScale(this.value)" class="w-16 accent-sage-700 cursor-pointer" />
+              <span id="blueprintScaleLabel" class="font-bold text-sage-800 w-9 text-right">100%</span>
+            </div>
+
+            <label class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-xl border border-sage-200 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="multiSelectToggle" class="rounded text-sage-600 focus:ring-sage-500" onchange="toggleMultiSelectMode(this.checked)" />
+              <span>連續多選</span>
+            </label>
+
+            <select id="filterSelect" onchange="renderFloorplan()" class="bg-white px-2.5 py-1.5 rounded-xl border border-sage-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-sage-500">
+              <option value="all">顯示全部床位</option>
+              <option value="occupied">僅高亮已排程床位</option>
+              <option value="empty">僅高亮空床位</option>
+              <option value="heater">僅高亮加溫床位 (🔥)</option>
+              <option value="due_ship">即將出貨 (30天內)</option>
+              <option value="due_repot">即將換盆 (30天內)</option>
+            </select>
+
+            <div class="relative">
+              <input type="text" id="searchBatchInput" oninput="renderFloorplan()" placeholder="搜尋批號/客戶/床號..." class="bg-white pl-7 pr-2.5 py-1.5 rounded-xl border border-sage-200 text-xs w-36 sm:w-44 focus:outline-none focus:border-sage-500" />
+              <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-4 py-2.5 bg-white border-b border-slate-100 flex flex-col gap-2 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="zoneBannerInfo" class="flex flex-wrap items-center gap-2 text-slate-600"></div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-slate-200 border border-slate-300 inline-block"></span>空床</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-sky-200 border border-sky-400 inline-block"></span>1.7吋小苗</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-200 border border-emerald-400 inline-block"></span>2.8吋中苗</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-amber-200 border border-amber-400 inline-block"></span>3.0/3.6大苗</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-purple-200 border border-purple-400 inline-block"></span>冷房/回溫</span>
+              <span class="flex items-center gap-1 font-semibold text-amber-700">🔥 加溫(已扣3排)</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+            <div class="flex flex-wrap items-center gap-1.5" id="quickBatchSelectBar"></div>
+            <div class="text-[11px] font-medium text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+              🖱️ <strong>滑鼠拖曳多選：</strong>直接在任意床位或空白處按住左鍵拖拉框選，即可一次選取多床
+            </div>
+          </div>
+        </div>
+
+        <div id="floorplanScrollContainer" class="p-4 sm:p-5 overflow-x-auto blueprint-scroll bg-[#f8faf7] relative min-h-[540px]">
+          <div id="floorplanCanvas" class="inline-block min-w-full"></div>
+        </div>
+
+        <div class="px-4 py-2 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <div>💡 <strong>快速操作：</strong>按住滑鼠左鍵直接拖曳框選多床（按住 <kbd class="px-1 py-0.5 bg-white border rounded text-[10px]">Shift</kbd> 可累加選取）；點擊上床「全欄」按鈕可同時選取該欄上床＋下床。</div>
+          <div class="flex items-center gap-3">
+            <button type="button" id="btnClearSampleDates" onclick="clearSampleDatesOnly()" class="text-slate-600 hover:text-rose-700 underline font-medium">清除範例排程日期</button>
+            <div id="zoneSubtotalFooter" class="font-semibold text-sage-800"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右側：即時調控面板 -->
+      <aside class="w-full xl:w-[400px] shrink-0 bg-white rounded-2xl border border-sage-200 shadow-xs sticky top-[132px]">
+        <div class="px-5 py-3.5 bg-sage-800 text-white rounded-t-2xl flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold tracking-wide">🎛️ 床位規格與排程調控台</h2>
+            <p class="text-[11px] text-sage-200 mt-0.5" id="inspectorSubtitle">請在左側拖曳框選或點選床位進行設定</p>
+          </div>
+          <span id="selectedCountBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500 text-white shadow-2xs">已選 0 床</span>
+        </div>
+
+        <div id="readOnlyInspectorNotice" class="hidden bg-slate-100 border-b border-slate-200 px-5 py-2.5 text-xs text-slate-700 flex items-center justify-between">
+          <span>🔒 目前為<strong>唯讀查看模式</strong>，不可修改床位資料。</span>
+          <button type="button" onclick="enableEditModeFromReadOnly()" class="text-emerald-700 font-bold underline">切換為編輯</button>
+        </div>
+
+        <div id="inspectorEmptyState" class="p-8 text-center">
+          <div class="w-14 h-14 rounded-2xl bg-sage-50 border border-sage-200 text-sage-600 flex items-center justify-center mx-auto mb-3 text-2xl">🌱</div>
+          <h3 class="text-sm font-bold text-slate-700">尚未選取任何床位</h3>
+          <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">在左側平面圖上按住滑鼠左鍵拖拉框選（或點擊任一床位、按上方「全選本區上床/下床」），即可自由切換盆徑、排數、滿床率與進床日期。</p>
+        </div>
+
+        <div id="inspectorForm" class="hidden p-5 space-y-4 max-h-[calc(100vh-195px)] overflow-y-auto">
+          <div class="bg-sage-50 rounded-xl p-3.5 border border-sage-200">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-bold text-sage-900" id="selBedsTitle">C1-01</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-white border border-sage-200 text-sage-700" id="selBedsMeta">上床 · 45排</span>
+            </div>
+            <div class="flex items-baseline justify-between mt-2 pt-2 border-t border-sage-200/70">
+              <div>
+                <div class="text-[11px] text-slate-500">選取床位合計株數</div>
+                <div class="text-2xl font-bold text-emerald-700" id="selTotalPlantsPreview">0 <span class="text-xs font-normal text-slate-500">株</span></div>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] text-slate-500" id="selFormulaPreview">45排 × 72株/排</div>
+                <div class="text-xs font-semibold text-slate-700 mt-0.5" id="selPerBedPreview">單床 3,240 株</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">1. 目前栽培階段 / 狀態</label>
+            <div class="grid grid-cols-3 gap-1.5" id="stageButtonsGrid"></div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-bold text-slate-700">2. 盆徑規格與排數模板</label>
+              <span class="text-[11px] text-slate-400">切換自動套用培養週期</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5" id="specPresetGrid"></div>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/90 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">3. 自由微調（排數 / 每排株數 / 滿床率）</span>
+              <button type="button" onclick="restoreSelectedBedsPhysicalRows()" class="text-[11px] text-sage-700 hover:underline font-medium">還原實測排數</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">床位橫向排數</label>
+                <div class="flex items-center">
+                  <button type="button" onclick="stepInputNumber('inputBedRows', -1, 1)" class="w-8 h-8 rounded-l-lg bg-white border border-slate-300 font-bold text-slate-600 hover:bg-slate-100">-</button>
+                  <input type="number" id="inputBedRows" min="1" max="120" onchange="applyInspectorChanges()" class="w-full h-8 text-center text-xs font-bold border-y border-slate-300 bg-white focus:outline-none" />
+                  <button type="button" onclick="stepInputNumber('inputBedRows', 1, 1)" class="w-8 h-8 rounded-r-lg bg-white border border-slate-300 font-bold text-slate-600 hover:bg-slate-100">+</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">每排株數 (孔×排)</label>
+                <div class="flex items-center">
+                  <button type="button" onclick="stepInputNumber('inputPlantsPerRow', -8, 1)" class="w-8 h-8 rounded-l-lg bg-white border border-slate-300 font-bold text-slate-600 hover:bg-slate-100">-</button>
+                  <input type="number" id="inputPlantsPerRow" min="1" max="500" onchange="applyInspectorChanges()" class="w-full h-8 text-center text-xs font-bold border-y border-slate-300 bg-white focus:outline-none" />
+                  <button type="button" onclick="stepInputNumber('inputPlantsPerRow', 8, 1)" class="w-8 h-8 rounded-r-lg bg-white border border-slate-300 font-bold text-slate-600 hover:bg-slate-100">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-500">實際擺放滿床率（半床或零星出貨可調）</span>
+                <span class="font-bold text-sage-800" id="fillRatioLabel">100%</span>
+              </div>
+              <input type="range" id="inputFillRatio" min="5" max="100" step="5" value="100" oninput="onFillRatioSlide(this.value)" class="w-full accent-sage-700 cursor-pointer" />
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">手動指定單床株數（選填，留空則自動算）</label>
+              <div class="flex gap-1.5">
+                <input type="number" id="inputManualCount" placeholder="自動計算中..." min="0" onchange="applyInspectorChanges()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold focus:outline-none focus:border-sage-500" />
+                <button type="button" onclick="clearManualCount()" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] text-slate-600 hover:bg-slate-100 shrink-0">自動</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">4. 批次與預計出貨／換盆排程</span>
+              <span class="text-[11px] font-bold text-emerald-700" id="computedDueDate">未設定進床日</span>
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">批號 / 品種 / 客戶代號</label>
+              <input type="text" id="inputBatch" placeholder="例如：V3-B / JV3C / 台大 / 三好" oninput="applyInspectorChanges()" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-sage-500" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">進床日期</label>
+                <input type="date" id="inputStartDate" onchange="applyInspectorChanges()" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-sage-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">培養月數（2.8吋=6月 / 1.7吋=5月）</label>
+                <div class="flex items-center">
+                  <button type="button" onclick="stepInputNumber('inputMonths', -1, 0)" class="w-7 h-8 rounded-l-xl bg-slate-100 border border-slate-300 font-bold text-slate-600 hover:bg-slate-200">-</button>
+                  <input type="number" id="inputMonths" min="0" max="36" value="6" onchange="applyInspectorChanges()" class="w-full h-8 text-center text-xs font-bold border-y border-slate-300 focus:outline-none" />
+                  <button type="button" onclick="stepInputNumber('inputMonths', 1, 0)" class="w-7 h-8 rounded-r-xl bg-slate-100 border border-slate-300 font-bold text-slate-600 hover:bg-slate-200">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">微調週數（±週）</label>
+                <div class="flex items-center">
+                  <button type="button" onclick="stepInputNumber('inputExtraWeeks', -1, -24)" class="w-7 h-8 rounded-l-xl bg-slate-100 border border-slate-300 font-bold text-slate-600 hover:bg-slate-200">-</button>
+                  <input type="number" id="inputExtraWeeks" min="-24" max="52" value="0" onchange="applyInspectorChanges()" class="w-full h-8 text-center text-xs font-bold border-y border-slate-300 focus:outline-none" />
+                  <button type="button" onclick="stepInputNumber('inputExtraWeeks', 1, -24)" class="w-7 h-8 rounded-r-xl bg-slate-100 border border-slate-300 font-bold text-slate-600 hover:bg-slate-200">+</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-1">到期作業類型</label>
+                <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button type="button" id="btnMilestoneShip" onclick="setMilestoneType('ship')" class="py-1 rounded-lg text-[11px] font-bold transition">🚚 出貨</button>
+                  <button type="button" id="btnMilestoneRepot" onclick="setMilestoneType('repot')" class="py-1 rounded-lg text-[11px] font-bold transition">🪴 換盆</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">備註</label>
+              <textarea id="inputNote" rows="2" onchange="applyInspectorChanges()" placeholder="例如：台大 30,000株" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-sage-500"></textarea>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200 flex flex-col gap-2">
+            <button type="button" onclick="fillSelectedBedsToDefault()" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition flex items-center justify-center gap-1.5">
+              <span>✨ 一鍵照預設補滿（CD 9排 / E8·9 10排 / E7 52孔 / D6 39孔）</span>
+            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="clearSelectedBeds()" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">清空為空床</button>
+              <button type="button" onclick="deselectAll()" class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">取消選取</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const SPEC_PRESETS = [
+      { id: '2.8_9r',  label: '2.8吋 9排 (72株/排)',   shortLabel: '2.8吋·9排',  group: '2.8', plantsPerRow: 72,  defaultMonths: 6, defaultMilestone: 'ship' },
+      { id: '2.8_10r', label: '2.8吋 10排 (80株/排)',  shortLabel: '2.8吋·10排', group: '2.8', plantsPerRow: 80,  defaultMonths: 6, defaultMilestone: 'ship' },
+      { id: '2.8_7r',  label: '2.8吋 7排 (56株/排)',   shortLabel: '2.8吋·7排',  group: '2.8', plantsPerRow: 56,  defaultMonths: 6, defaultMilestone: 'ship' },
+      { id: '2.8_8r',  label: '2.5/2.8吋 8排 (64/排)', shortLabel: '2.8吋·8排',  group: '2.8', plantsPerRow: 64,  defaultMonths: 6, defaultMilestone: 'ship' },
+      { id: '1.7_39h', label: '1.7吋 39孔×5盤 (195/排)', shortLabel: '1.7吋·39孔', group: '1.7', plantsPerRow: 195, defaultMonths: 5, defaultMilestone: 'repot' },
+      { id: '1.7_52h', label: '1.7吋 52孔×5盤 (260/排)', shortLabel: '1.7吋·52孔', group: '1.7', plantsPerRow: 260, defaultMonths: 5, defaultMilestone: 'repot' },
+      { id: '3.0_15h', label: '3.0吋 15孔×5盤 (75/排)',  shortLabel: '3.0吋·15孔', group: '3.0', plantsPerRow: 75,  defaultMonths: 6, defaultMilestone: 'ship' },
+      { id: '3.5_6r',  label: '3.5/3.6吋 6排 (36/排)', shortLabel: '3.6吋·6排',  group: '3.5', plantsPerRow: 36,  defaultMonths: 4, defaultMilestone: 'ship' }
+    ];
+    const SPEC_MAP = Object.fromEntries(SPEC_PRESETS.map(s => [s.id, s]));
+
+    const STAGES = [
+      { id: 'empty',       label: '空床待排',   cardBg: 'bg-white border-slate-300' },
+      { id: 'seedling_17', label: '1.7吋小苗',  cardBg: 'bg-sky-50/90 border-sky-400' },
+      { id: 'medium_28',   label: '2.8吋中苗',  cardBg: 'bg-emerald-50/90 border-emerald-400' },
+      { id: 'large_35',    label: '3.0/3.6大苗', cardBg: 'bg-amber-50/90 border-amber-400' },
+      { id: 'cooling',     label: '冷房/回溫',  cardBg: 'bg-purple-50/90 border-purple-400' },
+      { id: 'shipping',    label: '準備出貨',   cardBg: 'bg-rose-50/90 border-rose-400' }
+    ];
+    const STAGE_MAP = Object.fromEntries(STAGES.map(s => [s.id, s]));
+
+    function buildBlueprintColumns() {
+      const cols = [];
+      const pad2 = n => String(n).padStart(2, '0');
+
+      // C區 (32欄 / 64床)
+      for (let i = 1; i <= 16; i += 2) {
+        const topId = `C1-${pad2(i)}`, botId = `C1-${pad2(i + 1)}`;
+        const isHeater = (topId === 'C1-11');
+        cols.push({
+          zone: 'C', section: 'C1',
+          top: { id: topId, rows: isHeater ? 42 : 45, heater: isHeater, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: isHeater ? '加溫上床(已扣3排)' : (i <= 9 ? '石斛/中苗區' : '回溫區') },
+          bot: { id: botId, rows: 15, heater: false, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: '前段短下床(15排)' }
+        });
+      }
+      for (let i = 17; i <= 23; i += 2) {
+        const topId = `C1-${pad2(i)}`, botId = `C1-${pad2(i + 1)}`;
+        const isShortBot = (botId === 'C1-18');
+        cols.push({
+          zone: 'C', section: 'C1',
+          top: { id: topId, rows: 45, heater: false, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: '2.8吋9排' },
+          bot: { id: botId, rows: isShortBot ? 15 : 49, heater: false, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: isShortBot ? '短下床(15排)' : '長下床(49排)' }
+        });
+      }
+      for (let i = 1; i <= 23; i += 2) {
+        const topId = `C2-${pad2(i)}`, botId = `C2-${pad2(i + 1)}`;
+        const isHeater = (topId === 'C2-11');
+        cols.push({
+          zone: 'C', section: 'C2',
+          top: { id: topId, rows: isHeater ? 42 : 45, heater: isHeater, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: isHeater ? '加溫上床(已扣3排)' : '2.8吋9排' },
+          bot: { id: botId, rows: 49, heater: false, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: '長下床(49排)' }
+        });
+      }
+      for (let i = 1; i <= 15; i += 2) {
+        const topId = `C3-${pad2(i)}`, botId = `C3-${pad2(i + 1)}`;
+        const isHeater = (topId === 'C3-05');
+        cols.push({
+          zone: 'C', section: 'C3',
+          top: { id: topId, rows: isHeater ? 41 : 44, heater: isHeater, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: isHeater ? '加溫上床(已扣3排)' : '2.8吋9排(44排)' },
+          bot: { id: botId, rows: 49, heater: false, defaultSpec: '2.8_9r', defaultStage: 'medium_28', note: '長下床(49排)' }
+        });
+      }
+
+      // D區 (34欄 / 66實床 + 2格苗走)
+      for (let i = 1; i <= 7; i += 2) {
+        cols.push({
+          zone: 'D', section: 'D4',
+          top: { id: `D4-${pad2(i)}`, rows: 44, heater: false, defaultSpec: '2.8_9r', defaultStage: 'cooling', note: '回溫 2.8→3.6 (每月5500株)' },
+          bot: { id: `D4-${pad2(i + 1)}`, rows: 43, heater: false, defaultSpec: '2.8_9r', defaultStage: 'cooling', note: '回溫 2.8→3.6' }
+        });
+      }
+      for (let i = 9; i <= 23; i += 2) {
+        const topId = `D4-${pad2(i)}`, isHeater = (topId === 'D4-13');
+        cols.push({
+          zone: 'D', section: 'D4',
+          top: { id: topId, rows: isHeater ? 39 : 42, heater: isHeater, defaultSpec: '2.8_9r', defaultStage: 'cooling', note: isHeater ? '加溫上床(已扣3排)' : '回溫 2.8→3.6' },
+          bot: { id: `D4-${pad2(i + 1)}`, rows: 43, heater: false, defaultSpec: '2.8_9r', defaultStage: 'cooling', note: '回溫 2.8→3.6' }
+        });
+      }
+      for (let i = 1; i <= 23; i += 2) {
+        const topId = `D5-${pad2(i)}`, isHeater = (topId === 'D5-13');
+        cols.push({
+          zone: 'D', section: 'D5',
+          top: { id: topId, rows: isHeater ? 34 : 37, heater: isHeater, defaultSpec: '2.8_9r', defaultStage: 'cooling', note: isHeater ? '加溫上床(已扣3排)' : '冷房催花區' },
+          bot: { id: `D5-${pad2(i + 1)}`, rows: 43, heater: false, defaultSpec: '2.8_9r', defaultStage: 'cooling', note: '冷房催花區' }
+        });
+      }
+      for (let i = 1; i <= 7; i += 2) {
+        cols.push({
+          zone: 'D', section: 'D6',
+          top: { id: `D6-${pad2(i)}`, rows: 30, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(30排=5850)' },
+          bot: { id: `D6-${pad2(i + 1)}`, rows: 43, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(43排=8385)' }
+        });
+      }
+      cols.push({ zone: 'D', section: 'D6', top: { id: 'D6-09', rows: 15, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(15排=2925)' }, bot: { id: 'D6-10', rows: 43, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(43排=8385)' } });
+      cols.push({ zone: 'D', section: 'D6', top: { id: 'D6-11', rows: 15, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(15排=2925)' }, bot: { id: 'D6-12', rows: 43, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(43排=8385)' } });
+      cols.push({ zone: 'D', section: 'D6', top: { id: 'D6-13', rows: 12, heater: true, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '加溫上床(15扣3=12排=2340)' }, bot: { id: 'D6-14', rows: 43, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(43排=8385)' } });
+      cols.push({ zone: 'D', section: 'D6', top: { id: 'D6-15', rows: 15, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(15排=2925)' }, bot: { id: 'D6-16', rows: 43, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(43排=8385)' } });
+      cols.push({ zone: 'D', section: 'D6', top: null, bot: { id: 'D6-17', rows: 41, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(41排=7995)' } });
+      cols.push({ zone: 'D', section: 'D6', top: null, bot: { id: 'D6-18', rows: 41, heater: false, defaultSpec: '1.7_39h', defaultStage: 'seedling_17', note: '1.7吋39孔(41排=7995)' } });
+      cols.push({ zone: 'D', section: 'D6', top: null, bot: { id: 'D6-19', rows: 41, isAisle: true, label: '苗走' } });
+      cols.push({ zone: 'D', section: 'D6', top: null, bot: { id: 'D6-20', rows: 41, isAisle: true, label: '苗走' } });
+
+      // E區 (36欄 / 72床)
+      for (let i = 1; i <= 11; i += 2) {
+        cols.push({
+          zone: 'E', section: 'E9',
+          top: { id: `E9-${pad2(i)}`, rows: 19, heater: false, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: '2.8吋10排(19排)' },
+          bot: { id: `E9-${pad2(i + 1)}`, rows: 28, heater: false, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: '2.8吋10排(28排)' }
+        });
+      }
+      for (let i = 13; i <= 23; i += 2) {
+        const topId = `E9-${pad2(i)}`, isHeater = (topId === 'E9-21');
+        cols.push({
+          zone: 'E', section: 'E9',
+          top: { id: topId, rows: isHeater ? 23 : 26, heater: isHeater, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: isHeater ? '加溫上床(26扣3=23排)' : '2.8吋10排(26排)' },
+          bot: { id: `E9-${pad2(i + 1)}`, rows: 28, heater: false, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: '2.8吋10排(28排)' }
+        });
+      }
+      for (let i = 1; i <= 11; i += 2) {
+        cols.push({
+          zone: 'E', section: 'E8',
+          top: { id: `E8-${pad2(i)}`, rows: 39, heater: false, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: '2.8吋10排(39排)' },
+          bot: { id: `E8-${pad2(i + 1)}`, rows: 28, heater: false, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: '2.8吋10排(28排)' }
+        });
+      }
+      for (let i = 13; i <= 23; i += 2) {
+        cols.push({
+          zone: 'E', section: 'E8',
+          top: { id: `E8-${pad2(i)}`, rows: 46, heater: false, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: '2.8吋10排(46排)' },
+          bot: { id: `E8-${pad2(i + 1)}`, rows: 28, heater: false, defaultSpec: '2.8_10r', defaultStage: 'medium_28', note: '2.8吋10排(28排)' }
+        });
+      }
+      const e7NotesTop = { 'E7-01': '台大 30,000株', 'E7-03': '台大 30,000株', 'E7-05': '自留 5,000株', 'E7-07': '自留供給三好 5000+5000株' };
+      const e7NotesBot = { 'E7-02': '台大 30,000株', 'E7-04': '台大 30,000株', 'E7-08': '三好 1.7 20,000株' };
+      for (let i = 1; i <= 7; i += 2) {
+        const tId = `E7-${pad2(i)}`, bId = `E7-${pad2(i + 1)}`;
+        cols.push({
+          zone: 'E', section: 'E7',
+          top: { id: tId, rows: 39, heater: false, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: e7NotesTop[tId] || '1.7吋52孔(39排)' },
+          bot: { id: bId, rows: 41, heater: false, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: e7NotesBot[bId] || '1.7吋52孔(41排)' }
+        });
+      }
+      cols.push({ zone: 'E', section: 'E7', top: { id: 'E7-09', rows: 41, heater: false, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: '1.7吋52孔(41排=10660)' }, bot: { id: 'E7-10', rows: 41, heater: false, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: '1.7吋52孔(41排=10660)' } });
+      cols.push({ zone: 'E', section: 'E7', top: { id: 'E7-11', rows: 42, heater: true, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: '加溫上床(45扣3=42排=10920)' }, bot: { id: 'E7-12', rows: 41, heater: false, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: '1.7吋52孔(41排=10660)' } });
+      for (let i = 13; i <= 23; i += 2) {
+        cols.push({
+          zone: 'E', section: 'E7',
+          top: { id: `E7-${pad2(i)}`, rows: 45, heater: false, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: '1.7吋52孔(45排=11700)' },
+          bot: { id: `E7-${pad2(i + 1)}`, rows: 41, heater: false, defaultSpec: '1.7_52h', defaultStage: 'seedling_17', note: '1.7吋52孔(41排=10660)' }
+        });
+      }
+
+      return cols;
+    }
+
+    const BLUEPRINT_COLUMNS = buildBlueprintColumns();
+    const BED_META = {};
+    const PLANTABLE_BED_IDS = [];
+
+    BLUEPRINT_COLUMNS.forEach(col => {
+      ['top', 'bot'].forEach(layer => {
+        const item = col[layer];
+        if (item && !item.isAisle) {
+          BED_META[item.id] = {
+            ...item,
+            zone: col.zone,
+            section: col.section,
+            layer: layer === 'top' ? '上床' : '下床'
+          };
+          PLANTABLE_BED_IDS.push(item.id);
+        }
+      });
+    });
+
+    function formatYMD(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function addMonthsAndWeeks(ymdStr, months, extraWeeks) {
+      if (!ymdStr) return null;
+      const parts = ymdStr.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return null;
+      const [y, m, d] = parts;
+      const targetMonthIndex = (m - 1) + (months || 0);
+      const targetYear = y + Math.floor(targetMonthIndex / 12);
+      const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
+      const maxDaysInTargetMonth = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+      const dt = new Date(targetYear, normalizedMonth, Math.min(d, maxDaysInTargetMonth));
+      if (extraWeeks) dt.setDate(dt.getDate() + extraWeeks * 7);
+      return dt;
+    }
+
+    function getRelativeDateStr(offsetDays) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + offsetDays);
+      return formatYMD(d);
+    }
+
+    function buildDefaultSampleSchedules() {
+      const samples = {};
+      const shipSoonStart = getRelativeDateStr(-165);
+      ['C1-01', 'C1-03', 'C1-05', 'C1-07'].forEach(id => {
+        samples[id] = { startDate: shipSoonStart, batch: 'V3-B 出貨批', months: 6, extraWeeks: 0, milestoneType: 'ship', stage: 'shipping' };
+      });
+      const midStart = getRelativeDateStr(-65);
+      ['C2-01', 'C2-03', 'C2-05', 'C2-07'].forEach(id => {
+        samples[id] = { startDate: midStart, batch: 'JV3C 中苗批', months: 6, extraWeeks: 0, milestoneType: 'ship', stage: 'medium_28' };
+      });
+      const repotSoonStart = getRelativeDateStr(-135);
+      ['D6-01', 'D6-03', 'D6-05', 'D6-07'].forEach(id => {
+        samples[id] = { startDate: repotSoonStart, batch: '1.7小苗-A批', months: 5, extraWeeks: 0, milestoneType: 'repot', stage: 'seedling_17' };
+      });
+      const e7Start = getRelativeDateStr(-30);
+      ['E7-01', 'E7-03'].forEach(id => {
+        samples[id] = { startDate: e7Start, batch: '台大專案 1.7', months: 5, extraWeeks: 0, milestoneType: 'repot', stage: 'seedling_17' };
+      });
+      return samples;
+    }
+
+    const STORAGE_KEY = 'orchid_greenhouse_blueprint_v3';
+    const FB_CONFIG_KEY = 'orchid_greenhouse_fb_config_v1';
+
+    let currentZone = 'C';
+    let blueprintScale = 1.0;
+    let multiSelectMode = false;
+    let selectedBeds = new Set();
+    let bedStates = {};
+    let isReadOnlyMode = false;
+    let suppressNextBedClick = false;
+
+    let fbConfig = { dbUrl: '', operator: '' };
+    let fbConnectionStatus = 'offline';
+    let fbEventSource = null;
+    let fbPollTimer = null;
+    let fbPendingPatchIds = new Set();
+    let fbPatchDebounceTimer = null;
+    let isApplyingRemoteUpdate = false;
+
+    function createBlueprintDefaultState(bedId, withSampleDates = true) {
+      const meta = BED_META[bedId];
+      const spec = SPEC_MAP[meta.defaultSpec];
+      const samples = withSampleDates ? buildDefaultSampleSchedules() : {};
+      const smp = samples[bedId];
+
+      return {
+        stage: smp ? smp.stage : meta.defaultStage,
+        specId: spec.id,
+        specGroup: spec.group,
+        bedRows: meta.rows,
+        plantsPerRow: spec.plantsPerRow,
+        fillRatio: 100,
+        manualCount: null,
+        batch: smp ? smp.batch : (meta.note && (meta.note.includes('台大') || meta.note.includes('三好') || meta.note.includes('自留')) ? meta.note.split(' ')[0] : ''),
+        startDate: smp ? smp.startDate : '',
+        months: smp ? smp.months : spec.defaultMonths,
+        extraWeeks: smp ? smp.extraWeeks : 0,
+        milestoneType: smp ? smp.milestoneType : spec.defaultMilestone,
+        note: meta.note || ''
+      };
+    }
+
+    function initApp() {
+      try {
+        PLANTABLE_BED_IDS.forEach(id => {
+          bedStates[id] = createBlueprintDefaultState(id, true);
+        });
+
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved);
+            PLANTABLE_BED_IDS.forEach(id => {
+              if (parsed[id]) {
+                bedStates[id] = { ...createBlueprintDefaultState(id, false), ...parsed[id] };
+              }
+            });
+          } catch (e) {
+            console.error('讀取本地存檔失敗:', e);
+          }
+        } else {
+          saveToLocalStorage();
+        }
+
+        loadFirebaseConfigAndUrlParams();
+        renderSpecPresetButtons();
+        renderStageButtons();
+        renderFloorplan();
+        updateDashboardKPIs();
+        setupMarqueeSelection();
+        setupGlobalEventDelegation();
+        applyReadOnlyUIState();
+
+        if (fbConfig.dbUrl) {
+          startFirebaseRealtimeSync();
+        }
+      } catch (err) {
+        console.error('系統初始化錯誤:', err);
+        const errBanner = document.getElementById('jsErrorBanner');
+        const errText = document.getElementById('jsErrorText');
+        if (errBanner && errText) {
+          errText.textContent = `⚠️ 系統初始化發生錯誤：${err.message}`;
+          errBanner.classList.remove('hidden');
+        }
+      }
+    }
+
+    function setupGlobalEventDelegation() {
+      const fbOverlay = document.getElementById('firebaseModalOverlay');
+      if (fbOverlay) {
+        fbOverlay.addEventListener('click', (e) => { if (e.target === fbOverlay) closeFirebaseModal(); });
+      }
+      const confirmOverlay = document.getElementById('modalOverlay');
+      if (confirmOverlay) {
+        confirmOverlay.addEventListener('click', (e) => {
+          if (e.target === confirmOverlay) {
+            confirmOverlay.classList.add('hidden', 'pointer-events-none');
+            confirmOverlay.classList.remove('flex');
+          }
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeFirebaseModal();
+          const overlay = document.getElementById('modalOverlay');
+          if (overlay && !overlay.classList.contains('hidden')) {
+            overlay.classList.add('hidden', 'pointer-events-none');
+            overlay.classList.remove('flex');
+          }
+        }
+      });
+    }
+
+    function normalizeFirebaseBaseUrl(rawUrl) {
+      if (!rawUrl) return '';
+      let clean = rawUrl.trim().replace(/\/\.json.*$/i, '').replace(/\/+$/, '');
+      if (clean && !clean.startsWith('http://') && !clean.startsWith('https://')) clean = 'https://' + clean;
+      return clean;
+    }
+
+    function loadFirebaseConfigAndUrlParams() {
+      try {
+        const savedCfg = localStorage.getItem(FB_CONFIG_KEY);
+        if (savedCfg) {
+          const parsed = JSON.parse(savedCfg);
+          fbConfig.dbUrl = normalizeFirebaseBaseUrl(parsed.dbUrl || '');
+          fbConfig.operator = parsed.operator || '';
+        }
+      } catch (_) {}
+
+      const params = new URLSearchParams(window.location.search);
+      const urlDb = params.get('db');
+      const urlMode = params.get('mode');
+      if (urlDb) {
+        fbConfig.dbUrl = normalizeFirebaseBaseUrl(urlDb);
+        localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(fbConfig));
+      }
+      if (urlMode === 'view' || urlMode === 'readonly') isReadOnlyMode = true;
+    }
+
+    function applyReadOnlyUIState() {
+      const roBadge = document.getElementById('readOnlyBadge');
+      const roNotice = document.getElementById('readOnlyInspectorNotice');
+      const btnReset = document.getElementById('btnResetDefaults');
+      const btnClearSmp = document.getElementById('btnClearSampleDates');
+      const btnImport = document.getElementById('btnImportJSON');
+
+      if (isReadOnlyMode) {
+        roBadge.classList.remove('hidden');
+        roNotice.classList.remove('hidden');
+        if (btnReset) btnReset.classList.add('hidden');
+        if (btnClearSmp) btnClearSmp.classList.add('hidden');
+        if (btnImport) btnImport.classList.add('hidden');
+      } else {
+        roBadge.classList.add('hidden');
+        roNotice.classList.add('hidden');
+        if (btnReset) btnReset.classList.remove('hidden');
+        if (btnClearSmp) btnClearSmp.classList.remove('hidden');
+        if (btnImport) btnImport.classList.remove('hidden');
+      }
+      syncInspectorFormDisabledState();
+    }
+
+    function enableEditModeFromReadOnly() {
+      isReadOnlyMode = false;
+      applyReadOnlyUIState();
+      renderFloorplan();
+      showToast('已切換為可編輯模式');
+    }
+
+    function syncInspectorFormDisabledState() {
+      const form = document.getElementById('inspectorForm');
+      if (!form) return;
+      form.querySelectorAll('input, button, select, textarea').forEach(el => {
+        el.disabled = isReadOnlyMode;
+        el.classList.toggle('opacity-70', isReadOnlyMode);
+        el.classList.toggle('cursor-not-allowed', isReadOnlyMode);
+      });
+    }
+
+    function updateFirebaseStatusUI(status, detailMsg = '') {
+      fbConnectionStatus = status;
+      const dot = document.getElementById('fbHeaderDot');
+      const text = document.getElementById('fbHeaderText');
+      const btn = document.getElementById('btnFirebaseSync');
+      const mBanner = document.getElementById('fbModalStatusBanner');
+      const mDot = document.getElementById('fbModalStatusDot');
+      const mTitle = document.getElementById('fbModalStatusTitle');
+      const mSub = document.getElementById('fbModalStatusSub');
+      const btnDisc = document.getElementById('btnDisconnectFb');
+
+      if (status === 'connected') {
+        btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 transition flex items-center gap-1.5 shadow-2xs';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        text.textContent = '雲端即時同步中';
+        if (mBanner) {
+          mBanner.className = 'rounded-xl p-3.5 border bg-emerald-50 border-emerald-200 flex items-center justify-between gap-3';
+          mDot.className = 'w-3 h-3 rounded-full bg-emerald-500 animate-pulse shrink-0';
+          mTitle.textContent = '已連線至 Firebase 雲端即時資料庫（秒級自動同步）';
+          mSub.textContent = detailMsg || `資料庫：${fbConfig.dbUrl}`;
+          btnDisc.classList.remove('hidden');
+        }
+      } else if (status === 'connecting' || status === 'syncing') {
+        btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300 transition flex items-center gap-1.5 shadow-2xs';
+        dot.className = 'w-2 h-2 rounded-full bg-sky-500 animate-ping';
+        text.textContent = status === 'syncing' ? '正在同步資料...' : '正在連線雲端...';
+        if (mBanner) {
+          mBanner.className = 'rounded-xl p-3.5 border bg-sky-50 border-sky-200 flex items-center justify-between gap-3';
+          mDot.className = 'w-3 h-3 rounded-full bg-sky-500 shrink-0';
+          mTitle.textContent = '正在連線與驗證 Firebase 資料庫...';
+          mSub.textContent = fbConfig.dbUrl;
+          btnDisc.classList.remove('hidden');
+        }
+      } else if (status === 'error') {
+        btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-300 transition flex items-center gap-1.5 shadow-2xs';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        text.textContent = '雲端連線異常（點擊檢查）';
+        if (mBanner) {
+          mBanner.className = 'rounded-xl p-3.5 border bg-rose-50 border-rose-200 flex items-center justify-between gap-3';
+          mDot.className = 'w-3 h-3 rounded-full bg-rose-500 shrink-0';
+          mTitle.textContent = 'Firebase 資料庫連線失敗（請檢查網址或測試模式權限）';
+          mSub.textContent = detailMsg || '請確認資料庫已啟用且規則允許讀寫。';
+          btnDisc.classList.remove('hidden');
+        }
+      } else {
+        btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-1.5 shadow-2xs';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        text.textContent = '單機離線（設定雲端同步）';
+        if (mBanner) {
+          mBanner.className = 'rounded-xl p-3.5 border bg-amber-50 border-amber-200 flex items-center justify-between gap-3';
+          mDot.className = 'w-3 h-3 rounded-full bg-amber-500 shrink-0';
+          mTitle.textContent = '目前為單機離線模式（僅儲存於本機瀏覽器）';
+          mSub.textContent = '貼上免費的 Firebase 資料庫網址後，即可與團隊即時同步。';
+          btnDisc.classList.add('hidden');
+        }
+      }
+    }
+
+    function openFirebaseModal() {
+      document.getElementById('fbUrlInput').value = fbConfig.dbUrl || '';
+      document.getElementById('fbOperatorInput').value = fbConfig.operator || '';
+      refreshShareUrlPreview();
+      updateFirebaseStatusUI(fbConnectionStatus);
+      const overlay = document.getElementById('firebaseModalOverlay');
+      overlay.classList.remove('hidden', 'pointer-events-none');
+      overlay.classList.add('flex');
+    }
+
+    function closeFirebaseModal() {
+      const overlay = document.getElementById('firebaseModalOverlay');
+      overlay.classList.add('hidden', 'pointer-events-none');
+      overlay.classList.remove('flex');
+    }
+
+    function saveAndConnectFirebase() {
+      const cleanUrl = normalizeFirebaseBaseUrl(document.getElementById('fbUrlInput').value);
+      const opName = document.getElementById('fbOperatorInput').value.trim();
+      if (!cleanUrl) { showToast('請輸入有效的 Firebase Realtime Database 網址'); return; }
+      fbConfig.dbUrl = cleanUrl;
+      fbConfig.operator = opName;
+      localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(fbConfig));
+      refreshShareUrlPreview();
+      startFirebaseRealtimeSync();
+      showToast('已儲存雲端設定，正在建立秒級同步連線...');
+    }
+
+    function disconnectFirebase() {
+      stopFirebaseRealtimeSync();
+      fbConfig.dbUrl = '';
+      localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(fbConfig));
+      document.getElementById('fbUrlInput').value = '';
+      updateFirebaseStatusUI('offline');
+      showToast('已中斷雲端同步，切回單機本機儲存模式');
+    }
+
+    function stopFirebaseRealtimeSync() {
+      if (fbEventSource) { fbEventSource.close(); fbEventSource = null; }
+      if (fbPollTimer) { clearInterval(fbPollTimer); fbPollTimer = null; }
+    }
+
+    async function startFirebaseRealtimeSync() {
+      if (!fbConfig.dbUrl) return;
+      stopFirebaseRealtimeSync();
+      updateFirebaseStatusUI('connecting');
+      const bedsEndpoint = `${fbConfig.dbUrl}/orchid_nursery_v1/beds.json`;
+
+      try {
+        const res = await fetch(bedsEndpoint);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const remoteData = await res.json();
+        if (remoteData && typeof remoteData === 'object' && Object.keys(remoteData).length > 0) {
+          applyRemoteBedsPayload(remoteData, '已從雲端載入團隊最新排程');
+        } else {
+          await pushFullStateToFirebase(false);
+        }
+        updateFirebaseStatusUI('connected');
+        attachFirebaseSSEStream(bedsEndpoint);
+      } catch (err) {
+        updateFirebaseStatusUI('error', `錯誤訊息：${err.message}`);
+      }
+    }
+
+    function attachFirebaseSSEStream(bedsEndpoint) {
+      try {
+        fbEventSource = new EventSource(bedsEndpoint);
+        fbEventSource.addEventListener('put', (e) => {
+          try {
+            const msg = JSON.parse(e.data);
+            if (msg.path === '/' && msg.data && typeof msg.data === 'object') {
+              applyRemoteBedsPayload(msg.data);
+            } else if (msg.path && msg.path.length > 1) {
+              const bedId = msg.path.replace(/^\//, '').split('/')[0];
+              if (BED_META[bedId] && msg.data) applyRemoteSingleBed(bedId, msg.data);
+            }
+            updateFirebaseStatusUI('connected');
+          } catch (_) {}
+        });
+        fbEventSource.addEventListener('patch', (e) => {
+          try {
+            const msg = JSON.parse(e.data);
+            if (msg.path === '/' && msg.data && typeof msg.data === 'object') {
+              applyRemoteBedsPayload(msg.data, '☁️ 收到團隊即時更新');
+            }
+            updateFirebaseStatusUI('connected');
+          } catch (_) {}
+        });
+        fbEventSource.onerror = () => {
+          if (!fbPollTimer && fbConfig.dbUrl) {
+            fbPollTimer = setInterval(async () => {
+              try {
+                const r = await fetch(bedsEndpoint);
+                if (r.ok) { const d = await r.json(); if (d) applyRemoteBedsPayload(d); updateFirebaseStatusUI('connected'); }
+              } catch (_) {}
+            }, 10000);
+          }
+        };
+      } catch (_) {}
+    }
+
+    function applyRemoteBedsPayload(remoteBeds, toastMsg = '') {
+      isApplyingRemoteUpdate = true;
+      let changedCount = 0;
+      Object.keys(remoteBeds).forEach(bedId => {
+        if (BED_META[bedId] && remoteBeds[bedId]) {
+          const prevStr = JSON.stringify(bedStates[bedId]);
+          const merged = { ...createBlueprintDefaultState(bedId, false), ...remoteBeds[bedId] };
+          if (JSON.stringify(merged) !== prevStr) { bedStates[bedId] = merged; changedCount++; }
+        }
+      });
+      if (changedCount > 0) {
+        saveToLocalStorage(false);
+        renderFloorplan();
+        updateDashboardKPIs();
+        if (selectedBeds.size > 0) syncInspectorFromSelection();
+        if (toastMsg) showToast(`${toastMsg}（${changedCount} 床）`);
+      }
+      isApplyingRemoteUpdate = false;
+    }
+
+    function applyRemoteSingleBed(bedId, remoteBedData) {
+      isApplyingRemoteUpdate = true;
+      const merged = { ...createBlueprintDefaultState(bedId, false), ...remoteBedData };
+      if (JSON.stringify(merged) !== JSON.stringify(bedStates[bedId])) {
+        bedStates[bedId] = merged;
+        saveToLocalStorage(false);
+        renderFloorplan();
+        updateDashboardKPIs();
+        if (selectedBeds.has(bedId)) syncInspectorFromSelection();
+      }
+      isApplyingRemoteUpdate = false;
+    }
+
+    async function pushFullStateToFirebase(showConfirmToast = true) {
+      if (!fbConfig.dbUrl) { showToast('請先輸入 Firebase 資料庫網址'); return; }
+      updateFirebaseStatusUI('syncing');
+      try {
+        const res = await fetch(`${fbConfig.dbUrl}/orchid_nursery_v1.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ meta: { updatedAt: new Date().toISOString(), updatedBy: fbConfig.operator || '管理端' }, beds: bedStates })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        updateFirebaseStatusUI('connected');
+        if (showConfirmToast) showToast('☁️ 已將全園 202 床排程完整同步至雲端');
+      } catch (err) {
+        updateFirebaseStatusUI('error', `上傳失敗：${err.message}`);
+        showToast('雲端同步上傳失敗');
+      }
+    }
+
+    function queueFirebasePatchForBeds(bedIds) {
+      if (!fbConfig.dbUrl || isApplyingRemoteUpdate || isReadOnlyMode) return;
+      bedIds.forEach(id => fbPendingPatchIds.add(id));
+      clearTimeout(fbPatchDebounceTimer);
+      fbPatchDebounceTimer = setTimeout(async () => {
+        if (fbPendingPatchIds.size === 0) return;
+        const idsToSend = Array.from(fbPendingPatchIds);
+        fbPendingPatchIds.clear();
+        updateFirebaseStatusUI('syncing');
+        const patchObj = {};
+        idsToSend.forEach(id => { if (bedStates[id]) patchObj[id] = bedStates[id]; });
+        try {
+          const res = await fetch(`${fbConfig.dbUrl}/orchid_nursery_v1/beds.json`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patchObj)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          updateFirebaseStatusUI('connected');
+          const now = new Date();
+          document.getElementById('saveStatusText').textContent = `☁️ 已雲端同步 (${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')})`;
+        } catch (err) {
+          updateFirebaseStatusUI('error', `同步中斷：${err.message}`);
+        }
+      }, 350);
+    }
+
+    function buildTeamShareUrl(readOnly = false) {
+      const base = window.location.href.split('?')[0].split('#')[0];
+      const urlVal = normalizeFirebaseBaseUrl(document.getElementById('fbUrlInput').value || fbConfig.dbUrl);
+      if (!urlVal) return '';
+      const params = new URLSearchParams();
+      params.set('db', urlVal);
+      if (readOnly) params.set('mode', 'view');
+      return `${base}?${params.toString()}`;
+    }
+
+    function refreshShareUrlPreview() {
+      const previewBox = document.getElementById('shareUrlPreviewBox');
+      const previewInput = document.getElementById('shareUrlPreviewInput');
+      const link = buildTeamShareUrl(false);
+      if (link) { previewBox.classList.remove('hidden'); previewInput.value = link; }
+      else { previewBox.classList.add('hidden'); }
+    }
+
+    function copyTeamShareLink(readOnly = false) {
+      const link = buildTeamShareUrl(readOnly);
+      if (!link) { showToast('請先在上方填入 Firebase 資料庫網址'); return; }
+      const previewInput = document.getElementById('shareUrlPreviewInput');
+      document.getElementById('shareUrlPreviewBox').classList.remove('hidden');
+      previewInput.value = link;
+      previewInput.select();
+      previewInput.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast(readOnly ? '已複製「現場唯讀查看連結」' : '已複製「可編輯團隊連結」');
+      } catch (_) {
+        showToast('請手動複製下方網址框內的連結');
+      }
+    }
+
+    function saveToLocalStorage(updateStatus = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(bedStates));
+        if (updateStatus && !fbConfig.dbUrl) {
+          const now = new Date();
+          document.getElementById('saveStatusText').textContent = `本機已儲存 (${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')})`;
+        }
+      } catch (_) {}
+    }
+
+    function commitStateChange(affectedBedIds = null, isFullReplace = false) {
+      saveToLocalStorage(true);
+      renderFloorplan();
+      updateDashboardKPIs();
+      if (fbConfig.dbUrl) {
+        if (isFullReplace) pushFullStateToFirebase(true);
+        else queueFirebasePatchForBeds(affectedBedIds || Array.from(selectedBeds));
+      }
+    }
+
+    function calculateBedMetrics(bedId) {
+      const st = bedStates[bedId];
+      if (!st) return { count: 0, maxCount: 0, formulaText: '', specShort: '' };
+      const rows = Number(st.bedRows) || 0;
+      const perRow = Number(st.plantsPerRow) || 0;
+      const ratio = (Number(st.fillRatio) || 0) / 100;
+      const fullCapacity = Math.round(rows * perRow);
+
+      let actualCount = 0;
+      if (st.stage === 'empty') actualCount = 0;
+      else if (st.manualCount !== null && st.manualCount !== '' && !isNaN(Number(st.manualCount))) actualCount = Math.max(0, Math.round(Number(st.manualCount)));
+      else actualCount = Math.round(fullCapacity * ratio);
+
+      const specObj = SPEC_MAP[st.specId];
+      return {
+        count: actualCount,
+        maxCount: fullCapacity,
+        formulaText: `${rows}排 × ${perRow}株/排${st.fillRatio < 100 ? ` × ${st.fillRatio}%` : ''}`,
+        specShort: specObj ? specObj.shortLabel : `${st.specGroup}吋`
+      };
+    }
+
+    function getScheduleInfo(st) {
+      const mType = st.milestoneType || (st.specGroup === '1.7' ? 'repot' : 'ship');
+      const milestoneLabel = mType === 'repot' ? '換盆' : '出貨';
+      if (!st.startDate || st.stage === 'empty') {
+        return { dueDateStr: '', dueShortStr: '', daysLeft: null, progressPct: 0, milestoneLabel, milestoneType: mType };
+      }
+      const due = addMonthsAndWeeks(st.startDate, Number(st.months) || 0, Number(st.extraWeeks) || 0);
+      if (!due) return { dueDateStr: '', dueShortStr: '', daysLeft: null, progressPct: 0, milestoneLabel, milestoneType: mType };
+
+      const start = new Date(st.startDate + 'T00:00:00');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const progressPct = Math.max(0, Math.min(100, Math.round(((today - start) / Math.max(1, due - start)) * 100)));
+      const daysLeft = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+
+      return {
+        dueDateStr: formatYMD(due),
+        dueShortStr: `${String(due.getMonth() + 1).padStart(2, '0')}/${String(due.getDate()).padStart(2, '0')}`,
+        daysLeft,
+        progressPct,
+        milestoneLabel,
+        milestoneType: mType
+      };
+    }
+
+    function updateDashboardKPIs() {
+      let totalPlants = 0, totalMaxCapacity = 0, occupiedBeds = 0;
+      let spec28Plants = 0, spec17Plants = 0, spec3035Plants = 0;
+      let ship30Plants = 0, ship30Beds = 0, repot30Plants = 0;
+
+      PLANTABLE_BED_IDS.forEach(id => {
+        const st = bedStates[id];
+        const m = calculateBedMetrics(id);
+        const sched = getScheduleInfo(st);
+        totalMaxCapacity += m.maxCount;
+
+        if (st.stage !== 'empty' && m.count > 0) {
+          occupiedBeds++;
+          totalPlants += m.count;
+          if (st.specGroup === '2.8') spec28Plants += m.count;
+          else if (st.specGroup === '1.7') spec17Plants += m.count;
+          else spec3035Plants += m.count;
+
+          if (sched.daysLeft !== null && sched.daysLeft <= 30) {
+            if (sched.milestoneType === 'repot') repot30Plants += m.count;
+            else { ship30Plants += m.count; ship30Beds++; }
+          }
+        }
+      });
+
+      const utilPct = totalMaxCapacity > 0 ? Math.round((totalPlants / totalMaxCapacity) * 100) : 0;
+      document.getElementById('kpiTotalPlants').textContent = totalPlants.toLocaleString();
+      document.getElementById('kpiUtilization').textContent = `${utilPct}%`;
+      document.getElementById('kpiOccupiedBeds').textContent = `已排入 ${occupiedBeds} / ${PLANTABLE_BED_IDS.length} 床`;
+      document.getElementById('kpiSpec28').textContent = spec28Plants.toLocaleString();
+      document.getElementById('kpiSpec17').textContent = spec17Plants.toLocaleString();
+      document.getElementById('kpiSpec3035').textContent = spec3035Plants.toLocaleString();
+      document.getElementById('kpiShip30').textContent = ship30Plants.toLocaleString();
+      document.getElementById('kpiShip30Beds').textContent = `共 ${ship30Beds} 床屆期出貨`;
+      document.getElementById('kpiRepot30').textContent = repot30Plants.toLocaleString();
+      document.getElementById('kpiRepot30Need').textContent = `約需 ${Math.ceil(repot30Plants / 2825)} 床 2.8吋接苗`;
+    }
+
+    function switchZone(zone) {
+      currentZone = zone;
+      ['C', 'D', 'E'].forEach(z => {
+        const btn = document.getElementById(`tabZone${z}`);
+        btn.className = z === zone
+          ? 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-sage-700 text-white shadow-2xs'
+          : 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:bg-sage-50';
+      });
+      renderFloorplan();
+    }
+
+    function updateBlueprintScale(val) {
+      blueprintScale = Number(val) / 100;
+      document.getElementById('blueprintScaleLabel').textContent = `${val}%`;
+      renderFloorplan();
+    }
+
+    function toggleMultiSelectMode(checked) {
+      multiSelectMode = checked;
+      showToast(checked ? '已開啟「連續多選模式」：可直接拖曳框選或點擊累加多床' : '已關閉連續多選模式');
+    }
+
+    function getPxHeightForRows(rows) {
+      return Math.max(46, Math.round(rows * 3.1 * blueprintScale));
+    }
+
+    function renderQuickBatchSelectBar(zoneCols) {
+      const bar = document.getElementById('quickBatchSelectBar');
+      if (!bar) return;
+      const sections = [...new Set(zoneCols.map(c => c.section))];
+      let html = `
+        <span class="text-[11px] font-bold text-slate-600 mr-0.5">⚡ 快速選取：</span>
+        <button type="button" onclick="selectZoneLayer('top')" class="px-2.5 py-1 rounded-lg bg-sage-100 hover:bg-sage-200 text-sage-900 font-semibold text-[11px] border border-sage-200 transition">全選${currentZone}區上床</button>
+        <button type="button" onclick="selectZoneLayer('bot')" class="px-2.5 py-1 rounded-lg bg-sage-100 hover:bg-sage-200 text-sage-900 font-semibold text-[11px] border border-sage-200 transition">全選${currentZone}區下床</button>
+      `;
+      sections.forEach(sec => {
+        html += `<button type="button" onclick="selectSectionAll('${sec}')" class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 font-semibold text-[11px] border border-slate-200 transition">${sec}全區</button>`;
+      });
+      if (!isReadOnlyMode) {
+        html += `<button type="button" onclick="confirmZeroCurrentZone()" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 transition ml-1">🧹 一鍵${currentZone}區全部歸零</button>`;
+      }
+      if (selectedBeds.size > 0) {
+        if (!isReadOnlyMode) {
+          html += `<button type="button" onclick="fillSelectedBedsToDefault()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-2xs transition ml-1">✨ 一鍵照預設補滿 (${selectedBeds.size}床)</button>`;
+        }
+        html += `<button type="button" onclick="deselectAll()" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] border border-slate-300 transition ml-1">清除選取 (${selectedBeds.size})</button>`;
+      }
+      bar.innerHTML = html;
+    }
+
+    function selectZoneLayer(layerKey) {
+      const zoneCols = BLUEPRINT_COLUMNS.filter(c => c.zone === currentZone);
+      if (!multiSelectMode) selectedBeds.clear();
+      zoneCols.forEach(col => { if (col[layerKey] && !col[layerKey].isAisle) selectedBeds.add(col[layerKey].id); });
+      renderFloorplan();
+      syncInspectorFromSelection();
+      showToast(`已選取 ${currentZone} 區全部${layerKey === 'top' ? '上床' : '下床'}（共 ${selectedBeds.size} 床）`);
+    }
+
+    function selectSectionAll(secName) {
+      const secCols = BLUEPRINT_COLUMNS.filter(c => c.section === secName);
+      if (!multiSelectMode) selectedBeds.clear();
+      secCols.forEach(col => {
+        if (col.top && !col.top.isAisle) selectedBeds.add(col.top.id);
+        if (col.bot && !col.bot.isAisle) selectedBeds.add(col.bot.id);
+      });
+      renderFloorplan();
+      syncInspectorFromSelection();
+      showToast(`已選取 ${secName} 分區全部床位（共 ${selectedBeds.size} 床）`);
+    }
+
+    function renderFloorplan() {
+      const canvas = document.getElementById('floorplanCanvas');
+      const filterVal = document.getElementById('filterSelect').value;
+      const searchVal = document.getElementById('searchBatchInput').value.trim().toLowerCase();
+      const zoneCols = BLUEPRINT_COLUMNS.filter(c => c.zone === currentZone);
+      renderQuickBatchSelectBar(zoneCols);
+
+      let maxTopRows = 0, maxBotRows = 0;
+      zoneCols.forEach(col => {
+        if (col.top) { const r = col.top.isAisle ? col.top.rows : (bedStates[col.top.id]?.bedRows || col.top.rows); if (r > maxTopRows) maxTopRows = r; }
+        if (col.bot) { const r = col.bot.isAisle ? col.bot.rows : (bedStates[col.bot.id]?.bedRows || col.bot.rows); if (r > maxBotRows) maxBotRows = r; }
+      });
+
+      const topContainerHeight = getPxHeightForRows(maxTopRows) + 12;
+      const botContainerHeight = getPxHeightForRows(maxBotRows) + 12;
+      const colWidthPx = Math.max(54, Math.round(62 * blueprintScale));
+
+      const zoneDescriptions = {
+        C: `<span class="font-bold text-sage-900">C 區平面配置：</span>全區 2.8吋 9排 (72株/排 · 6個月出貨) · C1-01~C2-23上床 45排(3,240)、C3-01~15上床 44排(3,168)、C1-02~18短下床 15排(1,080)、C1-20~C3-16長下床 49排(3,528)`,
+        D: `<span class="font-bold text-sage-900">D 區平面配置：</span>D4(回溫)·D5(冷房催花)為 2.8吋 9排 (6個月出貨) · D6全區(18實床)為 1.7吋 39孔×5盤 (5個月換盆) · D6-19/20 為苗走`,
+        E: `<span class="font-bold text-sage-900">E 區平面配置：</span>E9·E8為 2.8吋 10排 (80株/排 · 6個月出貨) · E7全區(24床)為 1.7吋 52孔×5盤 (260株/排 · 5個月換盆)`
+      };
+      document.getElementById('zoneBannerInfo').innerHTML = zoneDescriptions[currentZone];
+
+      let zoneCurrentPlants = 0, zoneMaxPlants = 0, zoneOccupiedBeds = 0, zoneTotalBeds = 0;
+
+      const isBedHighlighted = (bedId) => {
+        const st = bedStates[bedId];
+        const meta = BED_META[bedId];
+        const sched = getScheduleInfo(st);
+        if (searchVal) {
+          const hay = `${bedId} ${st.batch} ${st.note} ${meta.section}`.toLowerCase();
+          if (!hay.includes(searchVal)) return false;
+        }
+        if (filterVal === 'occupied') return st.stage !== 'empty';
+        if (filterVal === 'empty') return st.stage === 'empty';
+        if (filterVal === 'heater') return meta.heater;
+        if (filterVal === 'due_ship') return st.stage !== 'empty' && sched.milestoneType === 'ship' && sched.daysLeft !== null && sched.daysLeft <= 30;
+        if (filterVal === 'due_repot') return st.stage !== 'empty' && sched.milestoneType === 'repot' && sched.daysLeft !== null && sched.daysLeft <= 30;
+        return true;
+      };
+
+      const renderSingleBedCard = (item) => {
+        if (!item) return `<div style="width:${colWidthPx}px; height:24px;" class="opacity-0 pointer-events-none"></div>`;
+        if (item.isAisle) {
+          const h = getPxHeightForRows(item.rows);
+          return `<div style="width:${colWidthPx}px; height:${h}px;" class="aisle-hatch border border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-400 select-none"><span class="text-[11px] font-bold tracking-widest">${item.label}</span><span class="text-[9px] mt-1">預留走道</span></div>`;
+        }
+
+        const id = item.id;
+        const st = bedStates[id];
+        const meta = BED_META[id];
+        const metrics = calculateBedMetrics(id);
+        const sched = getScheduleInfo(st);
+        const stageObj = STAGE_MAP[st.stage] || STAGE_MAP.empty;
+        const h = getPxHeightForRows(st.bedRows);
+        const selected = selectedBeds.has(id);
+        const highlighted = isBedHighlighted(id);
+
+        zoneTotalBeds++;
+        zoneMaxPlants += metrics.maxCount;
+        if (st.stage !== 'empty') { zoneOccupiedBeds++; zoneCurrentPlants += metrics.count; }
+
+        const isDueSoon = sched.daysLeft !== null && sched.daysLeft <= 30 && st.stage !== 'empty';
+        const isOverdue = sched.daysLeft !== null && sched.daysLeft < 0 && st.stage !== 'empty';
+        const isRepot = sched.milestoneType === 'repot';
+        const dueBadgeStyle = isRepot ? 'bg-amber-500 text-white' : 'bg-rose-600 text-white';
+        const progressColor = isOverdue ? 'bg-rose-600' : (isRepot ? 'bg-amber-500' : 'bg-emerald-600');
+
+        return `
+          <div data-bed-id="${id}" onclick="handleBedClick('${id}', event)"
+            title="${id} (${meta.layer}) | ${st.bedRows}排 · ${metrics.specShort} | 容量:${metrics.maxCount.toLocaleString()}株${sched.dueDateStr ? ` | ${sched.milestoneLabel}:${sched.dueDateStr}` : ''}"
+            style="width:${colWidthPx}px; height:${h}px;"
+            class="bed-card relative rounded-lg border-2 ${stageObj.cardBg} ${selected ? 'selected' : ''} ${highlighted ? 'opacity-100' : 'opacity-25'} cursor-pointer flex flex-col justify-between p-1 overflow-hidden shadow-2xs">
+            <div class="flex items-center justify-between gap-0.5 leading-none">
+              <span class="text-[10px] font-bold text-slate-800 tracking-tighter">${id}</span>
+              ${meta.heater ? '<span class="text-[10px]" title="設加溫設備（已扣3排）">🔥</span>' : ''}
+            </div>
+            <div class="my-auto text-center leading-tight overflow-hidden">
+              <div class="text-[11px] font-extrabold ${st.stage === 'empty' ? 'text-slate-400' : 'text-slate-900'} tracking-tight">
+                ${st.stage === 'empty' ? metrics.maxCount.toLocaleString() : metrics.count.toLocaleString()}
+              </div>
+              <div class="text-[9px] font-medium text-slate-500 truncate">
+                ${st.batch ? st.batch : `${st.bedRows}排·${st.specGroup}吋`}
+              </div>
+            </div>
+            <div class="w-full">
+              ${sched.dueShortStr && st.stage !== 'empty' ? `
+                <div class="text-[8.5px] font-bold text-center rounded-xs px-0.5 leading-tight mb-0.5 truncate ${isDueSoon ? dueBadgeStyle : 'bg-white/85 text-slate-700 border border-slate-200/80'}">${sched.milestoneLabel} ${sched.dueShortStr}</div>
+              ` : `
+                <div class="text-[8.5px] font-semibold text-center text-slate-500 truncate leading-tight">${st.stage === 'empty' ? '空床' : stageObj.label}</div>
+              `}
+              ${st.startDate && st.stage !== 'empty' ? `
+                <div class="w-full h-1 bg-slate-200/80 rounded-full overflow-hidden"><div class="h-full ${progressColor}" style="width:${sched.progressPct}%"></div></div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      };
+
+      let colsHtml = '', prevSection = null;
+      zoneCols.forEach(col => {
+        const isNewSection = prevSection !== null && prevSection !== col.section;
+        prevSection = col.section;
+        const topBedId = col.top && !col.top.isAisle ? col.top.id : '';
+        const botBedId = col.bot && !col.bot.isAisle ? col.bot.id : '';
+
+        colsHtml += `
+          <div class="flex flex-col items-center shrink-0 ${isNewSection ? 'ml-3 pl-3 border-l-2 border-dashed border-sage-300' : 'mr-1'}">
+            <button type="button" onclick="selectColumnPair('${topBedId}', '${botBedId}')" title="點擊同時選取此欄上床與下床" class="mb-1 px-1.5 py-0.5 rounded text-[9px] font-bold text-sage-700 bg-sage-100/80 hover:bg-sage-200 border border-sage-200/80 transition w-full text-center">${col.section} 全欄</button>
+            <div style="height:${topContainerHeight}px;" class="w-full flex flex-col justify-end items-center pb-1">${renderSingleBedCard(col.top)}</div>
+            <div class="w-full h-5 bg-slate-200/90 border-y border-slate-300 flex items-center justify-center text-[9px] font-bold text-slate-500 tracking-wider select-none">走道</div>
+            <div style="height:${botContainerHeight}px;" class="w-full flex flex-col justify-start items-center pt-1">${renderSingleBedCard(col.bot)}</div>
+          </div>
+        `;
+      });
+
+      canvas.innerHTML = `<div class="flex items-stretch pb-2">${colsHtml}</div>`;
+      document.getElementById('zoneSubtotalFooter').textContent =
+        `${currentZone} 區統計：已排入 ${zoneOccupiedBeds} / ${zoneTotalBeds} 床 · 目前排程 ${zoneCurrentPlants.toLocaleString()} 株（滿床上限 ${zoneMaxPlants.toLocaleString()} 株）`;
+    }
+
+    function handleBedClick(bedId, event) {
+      if (suppressNextBedClick) { suppressNextBedClick = false; return; }
+      if (event.shiftKey || event.metaKey || event.ctrlKey || multiSelectMode) {
+        if (selectedBeds.has(bedId)) selectedBeds.delete(bedId);
+        else selectedBeds.add(bedId);
+      } else {
+        selectedBeds.clear();
+        selectedBeds.add(bedId);
+      }
+      renderFloorplan();
+      syncInspectorFromSelection();
+    }
+
+    function selectColumnPair(topId, botId) {
+      if (!multiSelectMode) selectedBeds.clear();
+      if (topId) selectedBeds.add(topId);
+      if (botId) selectedBeds.add(botId);
+      renderFloorplan();
+      syncInspectorFromSelection();
+    }
+
+    function selectAllInCurrentZone() {
+      const zoneCols = BLUEPRINT_COLUMNS.filter(c => c.zone === currentZone);
+      selectedBeds.clear();
+      zoneCols.forEach(col => {
+        if (col.top && !col.top.isAisle) selectedBeds.add(col.top.id);
+        if (col.bot && !col.bot.isAisle) selectedBeds.add(col.bot.id);
+      });
+      renderFloorplan();
+      syncInspectorFromSelection();
+      showToast(`已全選 ${currentZone} 區全部 ${selectedBeds.size} 床`);
+    }
+
+    function deselectAll() {
+      selectedBeds.clear();
+      renderFloorplan();
+      syncInspectorFromSelection();
+    }
+
+    function setupMarqueeSelection() {
+      const scrollContainer = document.getElementById('floorplanScrollContainer');
+      const marquee = document.getElementById('marqueeBox');
+      let isPointerDown = false, isMarqueeActive = false;
+      let startX = 0, startY = 0, autoScrollTimer = null, lastClientX = 0, lastClientY = 0;
+
+      const updateMarqueeRectAndPreview = (clientX, clientY) => {
+        const x = Math.min(clientX, startX), y = Math.min(clientY, startY);
+        const w = Math.abs(clientX - startX), h = Math.abs(clientY - startY);
+        marquee.style.left = `${x}px`; marquee.style.top = `${y}px`;
+        marquee.style.width = `${w}px`; marquee.style.height = `${h}px`;
+
+        const rect = { left: x, top: y, right: x + w, bottom: y + h };
+        document.querySelectorAll('.bed-card').forEach(card => {
+          const cRect = card.getBoundingClientRect();
+          const intersect = !(cRect.right < rect.left || cRect.left > rect.right || cRect.bottom < rect.top || cRect.top > rect.bottom);
+          card.classList.toggle('marquee-preview', intersect);
+        });
+      };
+
+      const startAutoScrollLoop = () => {
+        if (autoScrollTimer) return;
+        autoScrollTimer = setInterval(() => {
+          if (!isMarqueeActive || !scrollContainer) return;
+          const box = scrollContainer.getBoundingClientRect();
+          let scrolled = false;
+          if (lastClientX > box.right - 45) { scrollContainer.scrollLeft += 18; startX -= 18; scrolled = true; }
+          else if (lastClientX < box.left + 45) { scrollContainer.scrollLeft -= 18; startX += 18; scrolled = true; }
+          if (scrolled) updateMarqueeRectAndPreview(lastClientX, lastClientY);
+        }, 25);
+      };
+
+      scrollContainer.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return;
+        isPointerDown = true; isMarqueeActive = false;
+        startX = e.clientX; startY = e.clientY; lastClientX = e.clientX; lastClientY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isPointerDown) return;
+        lastClientX = e.clientX; lastClientY = e.clientY;
+        if (!isMarqueeActive) {
+          if (Math.abs(e.clientX - startX) < 6 && Math.abs(e.clientY - startY) < 6) return;
+          isMarqueeActive = true;
+          document.body.classList.add('is-marquee-dragging');
+          marquee.classList.remove('hidden');
+          startAutoScrollLoop();
+        }
+        updateMarqueeRectAndPreview(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (!isPointerDown) return;
+        isPointerDown = false;
+        if (autoScrollTimer) { clearInterval(autoScrollTimer); autoScrollTimer = null; }
+        if (!isMarqueeActive) return;
+
+        isMarqueeActive = false;
+        document.body.classList.remove('is-marquee-dragging');
+        marquee.classList.add('hidden');
+        suppressNextBedClick = true;
+        setTimeout(() => { suppressNextBedClick = false; }, 60);
+
+        const rect = { left: Math.min(e.clientX, startX), top: Math.min(e.clientY, startY), right: Math.max(e.clientX, startX), bottom: Math.max(e.clientY, startY) };
+        if (!e.shiftKey && !e.metaKey && !e.ctrlKey && !multiSelectMode) selectedBeds.clear();
+
+        document.querySelectorAll('.bed-card').forEach(card => {
+          card.classList.remove('marquee-preview');
+          const cRect = card.getBoundingClientRect();
+          if (!(cRect.right < rect.left || cRect.left > rect.right || cRect.bottom < rect.top || cRect.top > rect.bottom) && card.dataset.bedId) {
+            selectedBeds.add(card.dataset.bedId);
+          }
+        });
+
+        renderFloorplan();
+        syncInspectorFromSelection();
+        if (selectedBeds.size > 0) showToast(`✨ 拖曳框選完成：已一次選取 ${selectedBeds.size} 個床位`);
+      });
+    }
+
+    function renderStageButtons() {
+      document.getElementById('stageButtonsGrid').innerHTML = STAGES.map(st =>
+        `<button type="button" data-stage-btn="${st.id}" onclick="applyStageToSelection('${st.id}')" class="py-1.5 px-2 rounded-xl text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition text-center">${st.label}</button>`
+      ).join('');
+    }
+
+    function renderSpecPresetButtons() {
+      document.getElementById('specPresetGrid').innerHTML = SPEC_PRESETS.map(sp =>
+        `<button type="button" data-spec-btn="${sp.id}" onclick="applySpecPreset('${sp.id}')" class="py-1.5 px-2.5 rounded-xl text-[11px] font-semibold border border-slate-200 bg-white hover:bg-sage-50 text-slate-700 transition text-left truncate" title="${sp.label}">${sp.label}</button>`
+      ).join('');
+    }
+
+    function syncInspectorFromSelection() {
+      const count = selectedBeds.size;
+      document.getElementById('selectedCountBadge').textContent = `已選 ${count} 床`;
+
+      if (count === 0) {
+        document.getElementById('inspectorEmptyState').classList.remove('hidden');
+        document.getElementById('inspectorForm').classList.add('hidden');
+        document.getElementById('inspectorSubtitle').textContent = '請在左側拖曳框選或點選床位進行設定';
+        return;
+      }
+
+      document.getElementById('inspectorEmptyState').classList.add('hidden');
+      document.getElementById('inspectorForm').classList.remove('hidden');
+
+      const ids = Array.from(selectedBeds);
+      const firstId = ids[0], firstState = bedStates[firstId], firstMeta = BED_META[firstId];
+
+      if (count === 1) {
+        document.getElementById('selBedsTitle').textContent = `${firstId}（${firstMeta.section} · ${firstMeta.layer}）`;
+        document.getElementById('selBedsMeta').textContent = firstMeta.heater ? '🔥 加溫床(已扣3排)' : `實測 ${firstMeta.rows} 排`;
+        document.getElementById('inspectorSubtitle').textContent = `正在編輯單一床位：${firstId}`;
+      } else {
+        document.getElementById('selBedsTitle').textContent = `批次調控 ${count} 個床位`;
+        document.getElementById('selBedsMeta').textContent = ids.slice(0, 4).join(', ') + (count > 4 ? ` ...等 ${count} 床` : '');
+        document.getElementById('inspectorSubtitle').textContent = `修改將同步套用至選取的 ${count} 床`;
+      }
+
+      document.getElementById('inputBedRows').value = firstState.bedRows;
+      document.getElementById('inputPlantsPerRow').value = firstState.plantsPerRow;
+      document.getElementById('inputFillRatio').value = firstState.fillRatio;
+      document.getElementById('fillRatioLabel').textContent = `${firstState.fillRatio}%`;
+      document.getElementById('inputManualCount').value = firstState.manualCount !== null ? firstState.manualCount : '';
+      document.getElementById('inputBatch').value = firstState.batch || '';
+      document.getElementById('inputStartDate').value = firstState.startDate || '';
+      document.getElementById('inputMonths').value = firstState.months !== undefined ? firstState.months : 6;
+      document.getElementById('inputExtraWeeks').value = firstState.extraWeeks || 0;
+      document.getElementById('inputNote').value = firstState.note || '';
+
+      const mType = firstState.milestoneType || (firstState.specGroup === '1.7' ? 'repot' : 'ship');
+      document.getElementById('btnMilestoneShip').className = mType === 'ship'
+        ? 'py-1 rounded-lg text-[11px] font-bold transition bg-rose-600 text-white shadow-2xs'
+        : 'py-1 rounded-lg text-[11px] font-bold transition text-slate-600 hover:bg-white';
+      document.getElementById('btnMilestoneRepot').className = mType !== 'ship'
+        ? 'py-1 rounded-lg text-[11px] font-bold transition bg-amber-500 text-white shadow-2xs'
+        : 'py-1 rounded-lg text-[11px] font-bold transition text-slate-600 hover:bg-white';
+
+      document.querySelectorAll('[data-stage-btn]').forEach(btn => {
+        const active = btn.getAttribute('data-stage-btn') === firstState.stage;
+        btn.className = active
+          ? 'py-1.5 px-2 rounded-xl text-[11px] font-bold border-2 border-sage-700 bg-sage-700 text-white transition text-center shadow-2xs'
+          : 'py-1.5 px-2 rounded-xl text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition text-center';
+      });
+
+      document.querySelectorAll('[data-spec-btn]').forEach(btn => {
+        const active = btn.getAttribute('data-spec-btn') === firstState.specId;
+        btn.className = active
+          ? 'py-1.5 px-2.5 rounded-xl text-[11px] font-bold border-2 border-emerald-600 bg-emerald-50 text-emerald-900 transition text-left truncate'
+          : 'py-1.5 px-2.5 rounded-xl text-[11px] font-semibold border border-slate-200 bg-white hover:bg-sage-50 text-slate-700 transition text-left truncate';
+      });
+
+      updateSelectionPreviewBanner();
+      syncInspectorFormDisabledState();
+    }
+
+    function updateSelectionPreviewBanner() {
+      const ids = Array.from(selectedBeds);
+      if (ids.length === 0) return;
+      let totalPlants = 0;
+      ids.forEach(id => { totalPlants += calculateBedMetrics(id).count; });
+      const firstId = ids[0], firstMetrics = calculateBedMetrics(firstId), sched = getScheduleInfo(bedStates[firstId]);
+
+      document.getElementById('selTotalPlantsPreview').innerHTML = `${totalPlants.toLocaleString()} <span class="text-xs font-normal text-slate-500">株</span>`;
+      document.getElementById('selFormulaPreview').textContent = firstMetrics.formulaText;
+      document.getElementById('selPerBedPreview').textContent = ids.length > 1 ? `平均 ${Math.round(totalPlants / ids.length).toLocaleString()} 株/床` : firstMetrics.specShort;
+      document.getElementById('computedDueDate').textContent = sched.dueDateStr ? `${sched.milestoneLabel}：${sched.dueDateStr}` : '未設進床日';
+    }
+
+    function applyStageToSelection(stageId) {
+      if (selectedBeds.size === 0 || isReadOnlyMode) return;
+      selectedBeds.forEach(id => {
+        bedStates[id].stage = stageId;
+        if (stageId !== 'empty' && bedStates[id].fillRatio === 0) bedStates[id].fillRatio = 100;
+      });
+      commitStateChange();
+      syncInspectorFromSelection();
+    }
+
+    function applySpecPreset(specId) {
+      const spec = SPEC_MAP[specId];
+      if (!spec || selectedBeds.size === 0 || isReadOnlyMode) return;
+      selectedBeds.forEach(id => {
+        bedStates[id].specId = spec.id;
+        bedStates[id].specGroup = spec.group;
+        bedStates[id].plantsPerRow = spec.plantsPerRow;
+        bedStates[id].manualCount = null;
+        bedStates[id].months = spec.defaultMonths;
+        bedStates[id].extraWeeks = 0;
+        bedStates[id].milestoneType = spec.defaultMilestone;
+        if (bedStates[id].stage === 'empty') bedStates[id].stage = spec.group === '1.7' ? 'seedling_17' : 'medium_28';
+      });
+      commitStateChange();
+      syncInspectorFromSelection();
+      showToast(`已切換為 ${spec.shortLabel}`);
+    }
+
+    function setMilestoneType(mType) {
+      if (selectedBeds.size === 0 || isReadOnlyMode) return;
+      selectedBeds.forEach(id => { bedStates[id].milestoneType = mType; });
+      commitStateChange();
+      syncInspectorFromSelection();
+    }
+
+    function stepInputNumber(inputId, delta, minVal) {
+      if (isReadOnlyMode) return;
+      const el = document.getElementById(inputId);
+      const next = Math.max(minVal, (parseInt(el.value, 10) || 0) + delta);
+      el.value = next;
+      selectedBeds.forEach(id => {
+        if (inputId === 'inputBedRows') bedStates[id].bedRows = next;
+        else if (inputId === 'inputPlantsPerRow') bedStates[id].plantsPerRow = next;
+        else if (inputId === 'inputMonths') bedStates[id].months = next;
+        else if (inputId === 'inputExtraWeeks') bedStates[id].extraWeeks = next;
+      });
+      commitStateChange();
+      syncInspectorFromSelection();
+    }
+
+    function onFillRatioSlide(val) {
+      if (isReadOnlyMode) return;
+      document.getElementById('fillRatioLabel').textContent = `${val}%`;
+      selectedBeds.forEach(id => {
+        bedStates[id].fillRatio = Number(val);
+        bedStates[id].manualCount = null;
+        if (Number(val) > 0 && bedStates[id].stage === 'empty') bedStates[id].stage = 'medium_28';
+      });
+      document.getElementById('inputManualCount').value = '';
+      commitStateChange();
+      updateSelectionPreviewBanner();
+    }
+
+    function clearManualCount() {
+      if (isReadOnlyMode) return;
+      document.getElementById('inputManualCount').value = '';
+      selectedBeds.forEach(id => { bedStates[id].manualCount = null; });
+      commitStateChange();
+      syncInspectorFromSelection();
+    }
+
+    function restoreSelectedBedsPhysicalRows() {
+      if (isReadOnlyMode) return;
+      selectedBeds.forEach(id => { bedStates[id].bedRows = BED_META[id].rows; bedStates[id].manualCount = null; });
+      commitStateChange();
+      syncInspectorFromSelection();
+      showToast('已還原為現場實測物理排數');
+    }
+
+    function applyInspectorChanges() {
+      if (selectedBeds.size === 0 || isReadOnlyMode) return;
+      const bedRows = Math.max(1, parseInt(document.getElementById('inputBedRows').value, 10) || 1);
+      const plantsPerRow = Math.max(1, parseInt(document.getElementById('inputPlantsPerRow').value, 10) || 1);
+      const manualRaw = document.getElementById('inputManualCount').value;
+      const manualVal = manualRaw !== '' ? Math.max(0, Math.round(Number(manualRaw))) : null;
+      const batch = document.getElementById('inputBatch').value.trim();
+      const startDate = document.getElementById('inputStartDate').value;
+      const months = Math.max(0, parseInt(document.getElementById('inputMonths').value, 10) || 0);
+      const extraWeeks = parseInt(document.getElementById('inputExtraWeeks').value, 10) || 0;
+      const note = document.getElementById('inputNote').value.trim();
+
+      selectedBeds.forEach(id => {
+        bedStates[id].bedRows = bedRows;
+        bedStates[id].plantsPerRow = plantsPerRow;
+        if (manualVal !== null && bedStates[id].stage === 'empty') bedStates[id].stage = 'medium_28';
+        bedStates[id].manualCount = manualVal;
+        bedStates[id].batch = batch;
+        bedStates[id].startDate = startDate;
+        bedStates[id].months = months;
+        bedStates[id].extraWeeks = extraWeeks;
+        bedStates[id].note = note;
+      });
+      commitStateChange();
+      syncInspectorFromSelection();
+    }
+
+    function clearSelectedBeds() {
+      if (selectedBeds.size === 0 || isReadOnlyMode) return;
+      selectedBeds.forEach(id => {
+        bedStates[id].stage = 'empty';
+        bedStates[id].fillRatio = 0;
+        bedStates[id].manualCount = null;
+        bedStates[id].batch = '';
+        bedStates[id].startDate = '';
+      });
+      commitStateChange();
+      syncInspectorFromSelection();
+      showToast(`已將 ${selectedBeds.size} 個床位設為空床`);
+    }
+
+    function fillSelectedBedsToDefault() {
+      if (selectedBeds.size === 0 || isReadOnlyMode) return;
+      let totalFilledPlants = 0;
+      selectedBeds.forEach(id => {
+        const meta = BED_META[id];
+        const spec = SPEC_MAP[meta.defaultSpec];
+        bedStates[id].stage = meta.defaultStage;
+        bedStates[id].specId = spec.id;
+        bedStates[id].specGroup = spec.group;
+        bedStates[id].bedRows = meta.rows;
+        bedStates[id].plantsPerRow = spec.plantsPerRow;
+        bedStates[id].fillRatio = 100;
+        bedStates[id].manualCount = null;
+        bedStates[id].months = spec.defaultMonths;
+        bedStates[id].extraWeeks = 0;
+        bedStates[id].milestoneType = spec.defaultMilestone;
+        totalFilledPlants += calculateBedMetrics(id).count;
+      });
+      commitStateChange();
+      syncInspectorFromSelection();
+      showToast(`✨ 已照核定預設補滿 ${selectedBeds.size} 床（合計 ${totalFilledPlants.toLocaleString()} 株）`);
+    }
+
+    function confirmZeroCurrentZone() {
+      if (isReadOnlyMode) return;
+      const zoneBedIds = PLANTABLE_BED_IDS.filter(id => BED_META[id].zone === currentZone);
+      openConfirmModal({
+        icon: '🧹',
+        title: `一鍵將 ${currentZone} 區全部歸零`,
+        message: `確定要將 ${currentZone} 區全部 ${zoneBedIds.length} 個床位設為「空床（0 株）」並清除該區批號與進床日期嗎？\n（各床位的核定橫向排數與盆徑規格仍會完整保留）`,
+        confirmText: `確定將 ${currentZone} 區歸零`,
+        confirmClass: 'bg-rose-600 hover:bg-rose-700',
+        onConfirm: () => {
+          zoneBedIds.forEach(id => {
+            bedStates[id].stage = 'empty';
+            bedStates[id].fillRatio = 0;
+            bedStates[id].manualCount = null;
+            bedStates[id].batch = '';
+            bedStates[id].startDate = '';
+          });
+          commitStateChange(zoneBedIds, false);
+          if (selectedBeds.size > 0) syncInspectorFromSelection();
+          showToast(`🧹 已將 ${currentZone} 區全部 ${zoneBedIds.length} 床歸零為空床`);
+        }
+      });
+    }
+
+    function clearSampleDatesOnly() {
+      if (isReadOnlyMode) return;
+      openConfirmModal({
+        icon: '📅',
+        title: '清除範例排程日期',
+        message: '確定要清空所有床位的進床日期與批號，保留全園床位滿床配置嗎？',
+        confirmText: '清除日期',
+        confirmClass: 'bg-sage-700 hover:bg-sage-800',
+        onConfirm: () => {
+          PLANTABLE_BED_IDS.forEach(id => {
+            bedStates[id].startDate = '';
+            bedStates[id].batch = '';
+          });
+          commitStateChange(null, true);
+          if (selectedBeds.size > 0) syncInspectorFromSelection();
+          showToast('已清除所有排程日期與批號');
+        }
+      });
+    }
+
+    function confirmResetDefaults() {
+      if (isReadOnlyMode) return;
+      openConfirmModal({
+        icon: '↺',
+        title: '重置為核定預設床位圖',
+        message: '確定要將 C、D、E 三區全部床位還原為最初核定的實測排數與預設規格嗎？您目前的自訂修改將會被覆蓋。',
+        confirmText: '確定重置',
+        confirmClass: 'bg-rose-600 hover:bg-rose-700',
+        onConfirm: () => {
+          PLANTABLE_BED_IDS.forEach(id => { bedStates[id] = createBlueprintDefaultState(id, true); });
+          selectedBeds.clear();
+          commitStateChange(null, true);
+          syncInspectorFromSelection();
+          showToast('已重置為核定預設床位數據');
+        }
+      });
+    }
+
+    function exportScheduleCSV() {
+      const headers = ['溫室區', '分區', '床位編號', '層別', '加溫', '狀態', '規格', '實測排數', '每排株數', '滿床率(%)', '實際排程株數', '滿床上限', '批號/客戶', '進床日期', '培養月數', '到期作業', '預計到期日', '備註'];
+      const rows = [headers.join(',')];
+      PLANTABLE_BED_IDS.forEach(id => {
+        const meta = BED_META[id], st = bedStates[id], m = calculateBedMetrics(id), sched = getScheduleInfo(st);
+        const cols = [
+          `${meta.zone}區`, meta.section, id, meta.layer, meta.heater ? '加溫(已扣3排)' : '無',
+          (STAGE_MAP[st.stage]?.label || st.stage), m.specShort, st.bedRows, st.plantsPerRow, st.fillRatio,
+          m.count, m.maxCount, `"${(st.batch || '').replace(/"/g, '""')}"`, st.startDate || '',
+          st.months || '', sched.milestoneLabel, sched.dueDateStr || '', `"${(st.note || '').replace(/"/g, '""')}"`
+        ];
+        rows.push(cols.join(','));
+      });
+      const blob = new Blob(['﻿' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `蘭園床位排程報表_${formatYMD(new Date())}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已匯出 Excel 相容 CSV 報表');
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(bedStates, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `蘭園床位備份_${formatYMD(new Date())}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已匯出 JSON 備份檔案');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          let count = 0;
+          PLANTABLE_BED_IDS.forEach(id => {
+            if (parsed[id]) { bedStates[id] = { ...createBlueprintDefaultState(id, false), ...parsed[id] }; count++; }
+          });
+          commitStateChange(null, true);
+          if (selectedBeds.size > 0) syncInspectorFromSelection();
+          showToast(`成功匯入還原 ${count} 個床位資料`);
+        } catch (_) {
+          showToast('匯入失敗：檔案格式不正確');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function openConfirmModal({ icon, title, message, confirmText, confirmClass, onConfirm }) {
+      const overlay = document.getElementById('modalOverlay');
+      document.getElementById('modalIcon').textContent = icon;
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalMessage').textContent = message;
+      const confirmBtn = document.getElementById('modalConfirmBtn');
+      const cancelBtn = document.getElementById('modalCancelBtn');
+      confirmBtn.textContent = confirmText;
+      confirmBtn.className = `px-4 py-2 rounded-xl text-sm font-semibold text-white shadow-sm transition ${confirmClass}`;
+      overlay.classList.remove('hidden', 'pointer-events-none');
+      overlay.classList.add('flex');
+      const cleanup = () => { overlay.classList.add('hidden', 'pointer-events-none'); overlay.classList.remove('flex'); };
+      cancelBtn.onclick = cleanup;
+      confirmBtn.onclick = () => { cleanup(); onConfirm(); };
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'bg-slate-800/95 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg border border-slate-700 transition-opacity duration-300';
+      toast.textContent = msg;
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 2800);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp);
+    else initApp();
+  </script>
+</body>
+</html>
