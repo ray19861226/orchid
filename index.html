@@ -751,12 +751,12 @@ function applyPaper() {
     // 頁面固定在紙張大小裡（不然 Safari 會以為放不下、整頁縮小）；單子原尺寸 207.7×152 mm，轉 90 度後放大到填滿（四邊留 4 mm）
     ' #printArea { position: absolute; left: 0; top: 0; width: 139.7mm; height: 215.9mm; overflow: hidden; }' +
     ' #printArea .form { zoom: 1 !important; position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0;' +
-    ' transform: translate(' + (4 - y) + 'mm, ' + (4 + x) + 'mm) rotate(90deg) scale(' + (k * 207.9 / 207.7).toFixed(4) + ', ' + (k * 131.7 / 152).toFixed(4) + ') translateY(-100%); } }';
+    ' transform: translate(' + (4 - y + (1 - k) * 131.7 / 2).toFixed(2) + 'mm, ' + (4 + x + (1 - k) * 207.9 / 2).toFixed(2) + 'mm) rotate(90deg) scale(' + (k * 207.9 / 207.7).toFixed(4) + ', ' + (k * 131.7 / 152).toFixed(4) + ') translateY(-100%); } }';
   // 中一刀橫印：頁面固定在紙張大小裡（移位置也不會讓瀏覽器整頁縮小），單子放大到填滿（左右留 8 mm、上下留 4–5 mm）
   else css = '@page { size: 241mm 140mm; margin: 0; }\n@media print { html, body { margin: 0 !important; padding: 0 !important; }' +
     ' #printArea { position: relative; width: 241mm; height: 139mm; overflow: hidden; }' +
     ' #printArea .form { zoom: 1 !important; position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0;' +
-    ' transform: translate(' + (8 + x) + 'mm, ' + (4 + y) + 'mm) scale(' + (k * 225 / 207.7).toFixed(4) + ', ' + (k * 131 / 152).toFixed(4) + '); } }';
+    ' transform: translate(' + (8 + x + (1 - k) * 225 / 2).toFixed(2) + 'mm, ' + (4 + y + (1 - k) * 131 / 2).toFixed(2) + 'mm) scale(' + (k * 225 / 207.7).toFixed(4) + ', ' + (k * 131 / 152).toFixed(4) + '); } }';
   var el = $('paperCss');
   if (!el) { el = document.createElement('style'); el.id = 'paperCss'; document.head.appendChild(el); }
   el.textContent = css;
