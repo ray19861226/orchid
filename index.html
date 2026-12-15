@@ -754,7 +754,7 @@ function paperBar() {
     Object.keys(PAPERS).map(function (k) { return '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + PAPERS[k] + '</option>'; }).join('') + '</select></div>' +
     (m === 'mac' ? '<div><label>位置微調：橫（mm）</label><input type="number" step="1" value="' + num(localStorage.getItem('orchidPaperX')) + '" onchange="setPaper(\'orchidPaperX\',this.value)"></div>' +
       '<div><label>位置微調：直（mm）</label><input type="number" step="1" value="' + num(localStorage.getItem('orchidPaperY')) + '" onchange="setPaper(\'orchidPaperY\',this.value)"></div>' : '') +
-    '</div>' + (m === 'mac' ? '<p class="hint" style="margin:6px 0 0">印表機選「SHARP 出貨單（中一刀・手送）」，紙短邊朝印表機放。印出來偏了：被切掉的那邊往反方向調（可以打負數），每次調 5 左右。</p>' : '') + '</div>';
+    '</div>' + (m === 'mac' ? '<p class="hint" style="margin:6px 0 0">印表機選「SHARP 出貨單（中一刀・手送）」，紙長邊朝印表機放。印出來偏了：被切掉的那邊往反方向調（可以打負數），每次調 5 左右。</p>' : '') + '</div>';
 }
 applyPaper();
 function voidOrder(no, flag) {
