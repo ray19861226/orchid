@@ -256,11 +256,25 @@ function setB(j) {
 }
 
 /* ---------- 畫面 ---------- */
+/* 水草、農藥：只打總金額，打完離開格子就存 */
+function matBox(k, label) {
+  var v = B.mat ? B.mat[k] : 0;
+  return '<div>' + label + '<b style="display:flex;align-items:center;gap:4px">$ <input id="mat_' + k + '" inputmode="numeric" value="' + (v ? fmt(v) : '') + '" placeholder="打金額" style="width:130px;font-size:20px;font-weight:700;text-align:right;padding:4px 8px" onfocus="this.value=this.value.replace(/,/g,\'\')" onchange="saveMat(\'' + k + '\',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()"></b><small>' + (B.mat && B.mat.at ? '更新 ' + esc(B.mat.at) : '盤點完打總金額') + '</small></div>';
+}
+function saveMat(k, v) {
+  v = String(v).replace(/[,\s$]/g, '');
+  if (v !== '' && (isNaN(Number(v)) || Number(v) < 0)) return alert('金額要打數字');
+  var o = {}; o[k] = v;
+  busy(true);
+  boss('mat', JSON.stringify(o)).then(function (j) { busy(false); setB(j); render(); }).catch(function (e) { busy(false); alert(e.message); });
+}
 function render() {
   $('btnR').style.display = $('btnOut').style.display = '';
-  var t = VAL.total;
+  var t = VAL.total, mat = B.mat || { moss: 0, pest: 0 };
   $('app').innerHTML = '<div class="sum">' +
-    '<div class="main">庫存總市價<b>$ ' + fmt(t.total) + '</b><small>' + esc(rocShow(B.today)) + ' 現在</small></div>' +
+    '<div class="main">庫存總值<b>$ ' + fmt(t.total + mat.moss + mat.pest) + '</b><small>' + esc(rocShow(B.today)) + ' 現在（苗＋水草＋農藥）</small></div>' +
+    '<div>苗市價<b>$ ' + fmt(t.total) + '</b><small>' + '有定價的 ' + fmt(t.selfQty + t.tollQty) + ' 株</small></div>' +
+    matBox('moss', '水草庫存') + matBox('pest', '農藥庫存') +
     ['K區', 'B區'].map(function (a) { var x = t.area[a]; return '<div>' + a + '<b>$ ' + fmt(x.value) + '</b><small>' + fmt(x.qty) + ' 株（' + (a === 'B區' ? '床位 B 開頭' : '其他床位') + '）</small></div>'; }).join('') +
     '<div>自購<b>$ ' + fmt(t.self) + '</b><small>' + fmt(t.selfQty) + ' 株</small></div>' +
     '<div>代工<b>$ ' + fmt(t.toll) + '</b><small>' + fmt(t.tollQty) + ' 株</small></div>' +
@@ -334,11 +348,11 @@ function tabProd() {
 }
 function tabSnap() {
   var ks = Object.keys(B.snaps).sort().reverse();
-  $('tab').innerHTML = '<p class="hint">每個月記一次：那個月最後一次庫存有變動（或你打開這頁）時的市價，月底過後就是那個月的月結數字。</p>' +
-    '<div class="wrap"><table><tr><th>月份</th><th class="n">總市價</th><th class="n">跟上個月比</th><th class="n">K區</th><th class="n">B區</th><th class="n">自購</th><th class="n">代工</th><th class="n">自購株數</th><th class="n">代工株數</th><th>記錄時間</th></tr>' +
+  $('tab').innerHTML = '<p class="hint">每個月記一次：那個月最後一次庫存有變動（或你打開這頁）時的市價，月底過後就是那個月的月結數字。庫存總值＝苗市價＋水草＋農藥。</p>' +
+    '<div class="wrap"><table><tr><th>月份</th><th class="n">庫存總值</th><th class="n">跟上個月比</th><th class="n">苗市價</th><th class="n">水草</th><th class="n">農藥</th><th class="n">K區</th><th class="n">B區</th><th class="n">自購</th><th class="n">代工</th><th class="n">自購株數</th><th class="n">代工株數</th><th>記錄時間</th></tr>' +
     ks.map(function (k, i) {
       var s = B.snaps[k], p = B.snaps[ks[i + 1]], d = p ? s.total - p.total : null;
-      return '<tr><td><b>' + esc(k.replace('.', ' 年 ')) + ' 月</b></td><td class="n">$ ' + fmt(s.total) + '</td><td class="n ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d === null ? '' : (d > 0 ? '+' : '') + fmt(d)) + '</td><td class="n">' + (s.k === undefined ? '' : '$ ' + fmt(s.k)) + '</td><td class="n">' + (s.b === undefined ? '' : '$ ' + fmt(s.b)) + '</td><td class="n">$ ' + fmt(s.self) + '</td><td class="n">$ ' + fmt(s.toll) + '</td><td class="n">' + fmt(s.selfQty) + '</td><td class="n">' + fmt(s.tollQty) + '</td><td class="hint">' + esc(s.at) + '</td></tr>';
+      return '<tr><td><b>' + esc(k.replace('.', ' 年 ')) + ' 月</b></td><td class="n">$ ' + fmt(s.total) + '</td><td class="n ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d === null ? '' : (d > 0 ? '+' : '') + fmt(d)) + '</td><td class="n">$ ' + fmt(s.plants === undefined ? s.total : s.plants) + '</td><td class="n">' + (s.moss ? '$ ' + fmt(s.moss) : '') + '</td><td class="n">' + (s.pest ? '$ ' + fmt(s.pest) : '') + '</td><td class="n">' + (s.k === undefined ? '' : '$ ' + fmt(s.k)) + '</td><td class="n">' + (s.b === undefined ? '' : '$ ' + fmt(s.b)) + '</td><td class="n">$ ' + fmt(s.self) + '</td><td class="n">$ ' + fmt(s.toll) + '</td><td class="n">' + fmt(s.selfQty) + '</td><td class="n">' + fmt(s.tollQty) + '</td><td class="hint">' + esc(s.at) + '</td></tr>';
     }).join('') + '</table></div>';
 }
 /* ---------- 每一批市價：跟庫存表一樣的篩選＋勾選一起改 ---------- */
