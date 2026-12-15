@@ -56,6 +56,8 @@
   table.list tr.click:hover td { background: #f3f8f3; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .tag { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 99px; background: #eceeea; color: #555; margin-left: 4px; }
+  table.list tr.voided td { color: #999; }
+  table.list tr.voided td:first-child { text-decoration: line-through; }
   .tag.s { background: #fdf1d8; } .tag.m { background: #dff0e2; } .tag.l { background: #dde9f7; } .tag.x { background: #f8dcd8; color: var(--red); }
   .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
   .sum div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
@@ -779,9 +781,9 @@ function paperBar() {
     '太大被切掉就把大小調小（例如 95、90）。位置微調是照單子正著看：橫打正數往右移、負數往左移；直打正數往下移、負數往上移。每次調 5 左右。</p></div>';
 }
 applyPaper();
-function voidOrder(no, flag) {
-  if (!confirm(flag ? '確定作廢出貨單 ' + no + '？作廢後庫存會加回去。' : '取消作廢？庫存會再扣掉。')) return;
-  saveThen(call('apiVoidOrder', no, flag), flag ? '已作廢' : '已取消作廢', 'print', no);
+function voidOrder(no, flag, back) {   // back：從出貨紀錄按的，做完回出貨紀錄
+  if (!confirm(flag ? '確定作廢出貨單 ' + no + '？作廢後庫存會加回去。' : '取消作廢出貨單 ' + no + '？庫存會再扣掉。')) return;
+  saveThen(call('apiVoidOrder', no, flag), flag ? '已作廢' : '已取消作廢', back ? 'records' : 'print', back ? undefined : no);
 }
 
 /* ===================== 出貨紀錄 ===================== */
@@ -850,7 +852,10 @@ function renderRecords() {
     var use = ls.filter(lOn), tq = 0, ta = 0;
     use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); if (o.void !== '是') { byP[l.product] = (byP[l.product] || 0) + num(l.qty); byR[rdKey(l)] = (byR[rdKey(l)] || 0) + num(l.qty); } });
     if (o.void !== '是') { sq += tq; sa += ta; cnt++; }
-    return '<tr class="click" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td>' + esc(o.no) + (o.void === '是' ? '<span class="tag x">作廢</span>' : '') + ' <button class="btn small red" style="padding:3px 10px;font-size:14px" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')" title="刪除這張出貨單">🗑 刪除</button>' + '</td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
+    var vd = o.void === '是', ab = 'class="btn small' + (vd ? '' : ' red') + '" style="width:92px;padding:4px 0;font-size:14px;text-align:center"';
+    return '<tr class="click' + (vd ? ' voided' : '') + '" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td style="white-space:nowrap">' + esc(o.no) + (vd ? '<span class="tag x">作廢</span>' : '') + '</td>' +
+      '<td style="white-space:nowrap;width:1%"><button ' + ab + ' onclick="event.stopPropagation();voidOrder(\'' + esc(o.no) + '\',' + (vd ? 'false' : 'true') + ',1)">' + (vd ? '↩ 取消作廢' : '⊘ 作廢') + '</button> ' +
+      '<button class="btn small red" style="width:92px;padding:4px 0;font-size:14px;text-align:center" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')" title="刪除這張出貨單">🗑 刪除</button></td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
       esc(use.length ? use[0].product + (use.length > 1 ? ' 等' + use.length + '項' : '') : '') + '</td><td>' +
       uniq(use.map(repotOf).filter(Boolean)).sort().map(rocShow).join('<br>') + '</td><td class="num">' + fmt(tq) + '</td><td class="num">' + fmt(ta) + '</td></tr>';
   });
@@ -859,7 +864,7 @@ function renderRecords() {
     '<div>' + (pss.length || rds.length ? '篩選後' : '') + '已出貨總數量<b>' + fmt(sq) + '</b></div><div>金額<b>' + fmt(sa) + '</b></div>' +
     (pk.length > 1 && (pss.length > 1 || pk.length <= 12) ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各品名：' + pk.map(function (k) { return esc(k) + ' <b style="display:inline;font-size:17px">' + fmt(byP[k]) + '</b>'; }).join('　') + '</div>' : '') +
     (rds.length > 1 ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各換盆日期：' + rds.sort(function (a, b) { return dn(a) - dn(b); }).map(function (k) { return (k === '無' ? '沒有日期' : esc(rocShow(k))) + ' <b style="display:inline;font-size:17px">' + fmt(byR[k] || 0) + '</b>'; }).join('　') + '</div>' : '');
-  $('r_list').innerHTML = '<div style="overflow-x:auto"><table class="list"><tr><th>單號</th><th>日期</th><th>客戶</th><th>品名</th><th>換盆日期</th><th class="num">數量</th><th class="num">金額</th></tr>' +
+  $('r_list').innerHTML = '<div style="overflow-x:auto"><table class="list"><tr><th>單號</th><th></th><th>日期</th><th>客戶</th><th>品名</th><th>換盆日期</th><th class="num">數量</th><th class="num">金額</th></tr>' +
     cells.slice(0, 300).join('') + '</table></div>' + (rows.length > 300 ? '<p class="hint">只顯示最新 300 張，請用上面的條件縮小範圍。</p>' : '') +
     '<p class="hint">合計不含作廢的單。</p>';
 }
