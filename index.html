@@ -751,7 +751,11 @@ function applyPaper() {
     ' #printArea { position: absolute; left: 0; top: 0; width: 139.7mm; height: 215.9mm; overflow: hidden; }' +
     ' #printArea .form { zoom: 1 !important; position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0;' +
     ' transform: translate(' + (4 - y) + 'mm, ' + (4 + x) + 'mm) rotate(90deg) scale(' + (207.9 / 207.7).toFixed(4) + ', ' + (131.7 / 152).toFixed(4) + ') translateY(-100%); } }';
-  else css = '@page { size: 241mm 140mm; margin: 3mm 4mm 3mm 8mm; }' + shift;
+  // 中一刀橫印：頁面固定在紙張大小裡（移位置也不會讓瀏覽器整頁縮小），單子放大到填滿（左右留 8 mm、上下留 4–5 mm）
+  else css = '@page { size: 241mm 140mm; margin: 0; }\n@media print { html, body { margin: 0 !important; padding: 0 !important; }' +
+    ' #printArea { position: relative; width: 241mm; height: 139mm; overflow: hidden; }' +
+    ' #printArea .form { zoom: 1 !important; position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0;' +
+    ' transform: translate(' + (8 + x) + 'mm, ' + (4 + y) + 'mm) scale(' + (225 / 207.7).toFixed(4) + ', ' + (131 / 152).toFixed(4) + '); } }';
   var el = $('paperCss');
   if (!el) { el = document.createElement('style'); el.id = 'paperCss'; document.head.appendChild(el); }
   el.textContent = css;
