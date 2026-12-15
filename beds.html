@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
+<script>window.API_URL = "https://script.google.com/macros/s/AKfycbztRQSLTrIB80W7Fv0RdWvg8dfyAWsRg0GET_v58P4hyaaiwAL55vC1KXZCtXFA7WyR6A/exec";</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>蝴蝶蘭溫室互動式床位平面圖與排程調控系統</title>
@@ -772,7 +773,10 @@
         setupGlobalEventDelegation();
         applyReadOnlyUIState();
 
-        if (fbConfig.dbUrl) {
+        if (SHEET_API) {
+          setupSheetHeaderButton();
+          sheetStart();
+        } else if (fbConfig.dbUrl) {
           startFirebaseRealtimeSync();
         }
       } catch (err) {
@@ -1153,18 +1157,113 @@
     function saveToLocalStorage(updateStatus = true) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(bedStates));
-        if (updateStatus && !fbConfig.dbUrl) {
+        if (updateStatus && !fbConfig.dbUrl && !SHEET_API) {
           const now = new Date();
           document.getElementById('saveStatusText').textContent = `本機已儲存 (${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')})`;
         }
       } catch (_) {}
     }
 
+    // ===== 存到庫存系統的 Google 試算表（「床位圖」分頁），每台電腦看到同一份 =====
+    const SHEET_API = window.API_URL || '';
+    let sheetPin = localStorage.getItem('orchidPin') || '';
+    let sheetSent = {};          // 每床最後一次跟試算表一致的內容
+    let sheetTimer = null, sheetSaving = false, sheetEditSeq = 0, sheetReady = false;
+
+    function hhmm() { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); }
+    function setSheetStatus(text, color) {
+      const el = document.getElementById('saveStatusText');
+      if (el) { el.textContent = text; el.className = 'font-medium ' + ({ ok: 'text-emerald-600', busy: 'text-amber-600', err: 'text-rose-600' }[color] || 'text-slate-600'); }
+      const dot = document.getElementById('fbHeaderDot'), t = document.getElementById('fbHeaderText');
+      if (dot) dot.className = 'w-2 h-2 rounded-full ' + ({ ok: 'bg-emerald-500', busy: 'bg-amber-500', err: 'bg-rose-500' }[color] || 'bg-slate-400');
+      if (t) t.textContent = color === 'err' ? '試算表連不上（按這裡重試）' : '已連試算表（按這裡重新整理）';
+    }
+    function setupSheetHeaderButton() {
+      const btn = document.getElementById('btnFirebaseSync');
+      if (btn) { btn.onclick = () => sheetStart(true); btn.title = '床位資料存在庫存系統的 Google 試算表「床位圖」分頁'; }
+    }
+    async function sheetCall(fn, ...args) {
+      for (let tries = 0; tries < 3; tries++) {
+        const r = await fetch(SHEET_API, { method: 'POST', body: JSON.stringify({ fn, args: [sheetPin, ...args] }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', redirect: 'follow' });
+        const d = await r.json();
+        if (d.ok) return d.r;
+        if (/通行碼/.test(d.e)) {
+          const p = prompt(sheetPin ? '通行碼不對，請重新輸入（跟庫存系統一樣）' : '請輸入通行碼（跟庫存系統一樣）');
+          if (p === null) throw new Error('沒有輸入通行碼');
+          sheetPin = p.trim(); localStorage.setItem('orchidPin', sheetPin);
+          continue;
+        }
+        throw new Error(d.e);
+      }
+      throw new Error('通行碼不對');
+    }
+    function markSheetSynced(ids) { ids.forEach(id => { if (bedStates[id]) sheetSent[id] = JSON.stringify(bedStates[id]); }); }
+    async function sheetStart(manual = false) {
+      setSheetStatus('正在讀取試算表…', 'busy');
+      try {
+        const seq = sheetEditSeq;
+        const remote = JSON.parse(await sheetCall('apiBedsLoad'));
+        const ids = Object.keys(remote).filter(id => BED_META[id]);
+        if (ids.length) {
+          if (seq === sheetEditSeq) { applyRemoteBedsPayload(remote, manual ? '已重新讀取試算表' : ''); markSheetSynced(ids); }
+          else ids.forEach(id => { sheetSent[id] = JSON.stringify(remote[id]); });   // 讀的時候這台又改了：保留這台的，等一下存上去
+          sheetReady = true;
+          if (PLANTABLE_BED_IDS.some(id => !remote[id])) queueSheetSave();
+          else setSheetStatus('已存到試算表（' + hhmm() + '）', 'ok');
+        } else {
+          sheetReady = true;   // 試算表還是空的：把這台電腦現在的床位整份存上去
+          queueSheetSave(0);
+        }
+        if (!window._sheetPoll) window._sheetPoll = setInterval(sheetPoll, 30000);
+      } catch (err) {
+        setSheetStatus('⚠️ 試算表讀取失敗：' + err.message, 'err');
+      }
+    }
+    async function sheetPoll() {
+      if (!sheetReady || sheetSaving || sheetTimer || document.hidden) return;
+      const seq = sheetEditSeq;
+      try {
+        const remote = JSON.parse(await sheetCall('apiBedsLoad'));
+        if (seq !== sheetEditSeq || sheetSaving || sheetTimer) return;   // 讀的時候這台又改了，先不蓋
+        const changed = {};
+        Object.keys(remote).forEach(id => { if (BED_META[id] && JSON.stringify(remote[id]) !== sheetSent[id]) changed[id] = remote[id]; });
+        if (Object.keys(changed).length) { applyRemoteBedsPayload(changed, '☁️ 收到別台電腦的更新'); markSheetSynced(Object.keys(changed)); }
+      } catch (_) {}
+    }
+    function queueSheetSave(delay = 800) {
+      if (!SHEET_API || isReadOnlyMode) return;
+      sheetEditSeq++;
+      if (!sheetReady) return;
+      setSheetStatus('儲存中…', 'busy');
+      clearTimeout(sheetTimer);
+      sheetTimer = setTimeout(flushSheetSave, delay);
+    }
+    async function flushSheetSave() {
+      sheetTimer = null;
+      if (sheetSaving) { sheetTimer = setTimeout(flushSheetSave, 500); return; }
+      const obj = {};
+      PLANTABLE_BED_IDS.forEach(id => { const j = JSON.stringify(bedStates[id]); if (bedStates[id] && j !== sheetSent[id]) obj[id] = bedStates[id]; });
+      const ids = Object.keys(obj);
+      if (!ids.length) { setSheetStatus('已存到試算表（' + hhmm() + '）', 'ok'); return; }
+      sheetSaving = true;
+      const snap = {}; ids.forEach(id => snap[id] = JSON.stringify(obj[id]));
+      try {
+        await sheetCall('apiBedsSave', JSON.stringify(obj));
+        Object.assign(sheetSent, snap);
+        if (!sheetTimer) setSheetStatus('已存到試算表（' + hhmm() + '）', 'ok');
+      } catch (err) {
+        setSheetStatus('⚠️ 沒存到試算表，10 秒後重試（' + err.message + '）', 'err');
+        if (!sheetTimer) sheetTimer = setTimeout(flushSheetSave, 10000);
+      } finally { sheetSaving = false; }
+    }
+    window.addEventListener('beforeunload', e => { if (sheetTimer || sheetSaving) { e.preventDefault(); e.returnValue = ''; } });
+
     function commitStateChange(affectedBedIds = null, isFullReplace = false) {
       saveToLocalStorage(true);
       renderFloorplan();
       updateDashboardKPIs();
-      if (fbConfig.dbUrl) {
+      if (SHEET_API) queueSheetSave();
+      else if (fbConfig.dbUrl) {
         if (isFullReplace) pushFullStateToFirebase(true);
         else queueFirebasePatchForBeds(affectedBedIds || Array.from(selectedBeds));
       }
