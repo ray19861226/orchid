@@ -783,7 +783,12 @@ function voidOrder(no, flag) {
 
 /* ===================== 出貨紀錄 ===================== */
 function viewRecords() {
-  var R = VIEW.r = VIEW.r || { q: '', c: '', p: '', a: '' };
+  var R = VIEW.r = VIEW.r || { q: '', c: '', ps: {}, a: '', from: '', to: '' };
+  R.ps = R.ps || {};
+  var dq = function (t, f, to) { return '<span class="chip" onclick="VIEW.r.from=\'' + f + '\';VIEW.r.to=\'' + to + '\';viewRecords()">' + t + '</span>'; };
+  var td = todayRoc().split('.'), y = num(td[0]), m = num(td[1]), p2 = function (n) { return ('0' + n).slice(-2); };
+  var lastDay = function (yy, mm) { return new Date(yy + 1911, mm, 0).getDate(); };
+  var pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y;
   var dd = function (k, label, all, list) {
     return '<div><label>' + label + '</label><select onchange="VIEW.r.' + k + '=this.value;renderRecords()"><option value="">' + all + '</option>' +
       list.map(function (v) { return '<option value="' + esc(v) + '"' + (R[k] === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></div>';
@@ -791,32 +796,44 @@ function viewRecords() {
   $('app').innerHTML = '<h2>出貨紀錄</h2><input id="r_q" placeholder="找：單號、日期或任何字" oninput="VIEW.r.q=this.value;renderRecords()" value="' + esc(R.q) + '">' +
     '<div class="row" style="margin-top:8px"><div><label>哪一區出的</label><select onchange="VIEW.r.a=this.value;renderRecords()">' +
     [['', 'K區＋B區'], ['K區', 'K區'], ['B區', 'B區']].map(function (x) { return '<option value="' + x[0] + '"' + ((R.a || '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' + dd('c', '客戶', '全部客戶', uniq(DATA.orders.map(function (o) { return o.customer; }))) +
-    dd('p', '品名', '全部品名', uniq(DATA.lines.map(function (l) { return l.product; }))) + '</div>' +
+ prodPick(uniq(DATA.lines.map(function (l) { return l.product; })), R.ps, renderRecords) + '</div>' +
+    '<div class="row" style="align-items:flex-end;margin-top:4px"><div><label>日期從</label><input id="r_from" placeholder="例 115/12/01" value="' + esc(R.from ? rocShow(R.from) : '') + '" onchange="VIEW.r.from=rocDate(this.value);this.value=VIEW.r.from?rocShow(VIEW.r.from):\'\';renderRecords()"></div>' +
+    '<div><label>到</label><input id="r_to" placeholder="例 115/12/31（空白＝到今天）" value="' + esc(R.to ? rocShow(R.to) : '') + '" onchange="VIEW.r.to=rocDate(this.value);this.value=VIEW.r.to?rocShow(VIEW.r.to):\'\';renderRecords()"></div>' +
+    '<div class="chips" style="padding-bottom:6px">' + dq('本月', y + '.' + p2(m) + '.01', y + '.' + p2(m) + '.' + lastDay(y, m)) + dq('上個月', py + '.' + p2(pm) + '.01', py + '.' + p2(pm) + '.' + lastDay(py, pm)) +
+    dq('今年', y + '.01.01', y + '.12.31') + dq('去年', (y - 1) + '.01.01', (y - 1) + '.12.31') + dq('全部日期', '', '') +
+    '<button class="btn small" onclick="VIEW.r={q:\'\',c:\'\',ps:{},a:\'\',from:\'\',to:\'\'};viewRecords()">清除全部條件</button></div></div>' +
     '<div id="r_sum" class="sum" style="margin-top:12px"></div><div id="r_list" style="margin-top:12px"></div>';
   renderRecords();
 }
 function renderRecords() {
   var R = VIEW.r, q = (R.q || '').trim().toLowerCase();
+  var pss = Object.keys(R.ps || {}).filter(function (k) { return R.ps[k]; }), pOn = function (l) { return !pss.length || R.ps[l.product]; };
+  var dn = function (v) { return num(String(rocDate(v) || '').replace(/\./g, '')); }, df = R.from ? dn(R.from) : 0, dt = R.to ? dn(R.to) : 0;
   var byNo = {};
   DATA.lines.forEach(function (l) { (byNo[l.no] = byNo[l.no] || []).push(l); });
   var rows = DATA.orders.slice().sort(function (a, b) { return num(String(b.date).replace(/\./g, '')) - num(String(a.date).replace(/\./g, '')) || String(b.no).localeCompare(String(a.no)); }).filter(function (o) {
     var ls = byNo[o.no] || [];
     if (R.a && (isBOrder(o) ? 'B區' : 'K區') !== R.a) return false;
     if (R.c && o.customer !== R.c) return false;
-    if (R.p && !ls.some(function (l) { return l.product === R.p; })) return false;
+    if (pss.length && !ls.some(pOn)) return false;
+    if (df && dn(o.date) < df) return false;
+    if (dt && dn(o.date) > dt) return false;
     if (!q) return true;
     return [o.no, o.customer, rocShow(o.date)].concat(ls.map(function (l) { return l.product + ' ' + l.batch; })).join(' ').toLowerCase().indexOf(q) >= 0;
   });
-  var sq = 0, sa = 0, cnt = 0;
+  var sq = 0, sa = 0, cnt = 0, byP = {};
   var cells = rows.map(function (o) {
     var ls = (byNo[o.no] || []).sort(function (a, b) { return a.seq - b.seq; });
-    var use = R.p ? ls.filter(function (l) { return l.product === R.p; }) : ls, tq = 0, ta = 0;
-    use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); });
+    var use = ls.filter(pOn), tq = 0, ta = 0;
+    use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); if (o.void !== '是') byP[l.product] = (byP[l.product] || 0) + num(l.qty); });
     if (o.void !== '是') { sq += tq; sa += ta; cnt++; }
     return '<tr class="click" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td>' + esc(o.no) + (o.void === '是' ? '<span class="tag x">作廢</span> <button class="btn small red" style="padding:3px 10px;font-size:14px" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')">🗑 刪除</button>' : '') + '</td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
-      esc(R.p ? R.p : ls.length ? ls[0].product + (ls.length > 1 ? ' 等' + ls.length + '項' : '') : '') + '</td><td class="num">' + fmt(tq) + '</td><td class="num">' + fmt(ta) + '</td></tr>';
+      esc(use.length ? use[0].product + (use.length > 1 ? ' 等' + use.length + '項' : '') : '') + '</td><td class="num">' + fmt(tq) + '</td><td class="num">' + fmt(ta) + '</td></tr>';
   });
-  $('r_sum').innerHTML = '<div>出貨單<b>' + cnt + ' 張</b></div><div>' + (R.p ? esc(R.p) + ' ' : '') + '數量<b>' + fmt(sq) + '</b></div><div>金額<b>' + fmt(sa) + '</b></div>';
+  var pk = Object.keys(byP).sort(function (a, b) { return byP[b] - byP[a]; });
+  $('r_sum').innerHTML = '<div>出貨單<b>' + cnt + ' 張</b>' + (R.from || R.to ? '<small style="display:block;font-size:13px">' + (R.from ? esc(rocShow(R.from)) : '最早') + ' ～ ' + (R.to ? esc(rocShow(R.to)) : '今天') + '</small>' : '') + '</div>' +
+    '<div>' + (pss.length ? '選的品名' : '') + '總數量<b>' + fmt(sq) + '</b></div><div>金額<b>' + fmt(sa) + '</b></div>' +
+    (pk.length > 1 && (pss.length > 1 || pk.length <= 12) ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各品名：' + pk.map(function (k) { return esc(k) + ' <b style="display:inline;font-size:17px">' + fmt(byP[k]) + '</b>'; }).join('　') + '</div>' : '');
   $('r_list').innerHTML = '<div style="overflow-x:auto"><table class="list"><tr><th>單號</th><th>日期</th><th>客戶</th><th>品名</th><th class="num">數量</th><th class="num">金額</th></tr>' +
     cells.slice(0, 300).join('') + '</table></div>' + (rows.length > 300 ? '<p class="hint">只顯示最新 300 張，請用上面的條件縮小範圍。</p>' : '') +
     '<p class="hint">合計不含作廢的單。</p>';
@@ -859,12 +876,13 @@ function stockTh(k, label, cls, style) {
 }
 function stockDate(s) { return rocDate(s.date) || rocDate(s.b.date) || ''; }
 /* 品名複選：點開來勾，可以打字找 */
+var PP_SEL = {}, PP_CB = null;   // 目前這一頁的品名複選：勾了哪些、改了要重畫哪裡
 function ppLabel() {
-  var sel = Object.keys(SF.ps).filter(function (k) { return SF.ps[k]; });
+  var sel = Object.keys(PP_SEL).filter(function (k) { return PP_SEL[k]; });
   return sel.length ? (sel.length <= 3 ? sel.join('、') : sel.slice(0, 3).join('、') + ' 等 ' + sel.length + ' 個') : '全部品名';
 }
-function prodPick(list) {
-  SF.ps = SF.ps || {};
+function prodPick(list, sel, cb) {
+  PP_SEL = sel; PP_CB = cb;
   return '<div style="position:relative"><label>品名（可以複選）</label>' +
     '<button type="button" id="ppBtn" onclick="ppToggle()" style="width:100%;text-align:left;font-size:19px;padding:11px 34px 11px 12px;border:1.5px solid #c5ccc6;border-radius:10px;background:#fff;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;font-family:inherit">' +
     '<span id="ppLbl">' + esc(ppLabel()) + '</span><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#777">▾</span></button>' +
@@ -872,7 +890,7 @@ function prodPick(list) {
     '<input id="ppQ" placeholder="打字找品名" oninput="ppFind(this.value)" style="font-size:17px;padding:8px 10px;margin-bottom:6px">' +
     '<div style="display:flex;gap:6px;margin-bottom:6px"><button type="button" class="btn small" onclick="ppAll(true)">全選（找到的）</button><button type="button" class="btn small" onclick="ppAll(false)">全部取消</button><span style="flex:1"></span><button type="button" class="btn small pri" onclick="ppToggle(false)">好了</button></div>' +
     '<div id="ppList" style="max-height:340px;overflow:auto">' + list.map(function (v) {
-      return '<label class="ppi" data-v="' + esc(String(v).toLowerCase()) + '" style="display:flex;gap:8px;align-items:center;padding:6px 4px;margin:0;font-size:17px;cursor:pointer;border-bottom:1px solid #f0f0f0"><input type="checkbox" style="width:20px;height:20px;flex:none" value="' + esc(v) + '"' + (SF.ps[v] ? ' checked' : '') + ' onchange="ppSet(this.value,this.checked)">' + esc(v) + '</label>';
+      return '<label class="ppi" data-v="' + esc(String(v).toLowerCase()) + '" style="display:flex;gap:8px;align-items:center;padding:6px 4px;margin:0;font-size:17px;cursor:pointer;border-bottom:1px solid #f0f0f0"><input type="checkbox" style="width:20px;height:20px;flex:none" value="' + esc(v) + '"' + (PP_SEL[v] ? ' checked' : '') + ' onchange="ppSet(this.value,this.checked)">' + esc(v) + '</label>';
     }).join('') + '</div></div></div>';
 }
 function ppToggle(open) {
@@ -885,14 +903,14 @@ function ppFind(q) {
   q = String(q || '').trim().toLowerCase();
   [].forEach.call(document.querySelectorAll('#ppList .ppi'), function (l) { l.style.display = !q || l.getAttribute('data-v').indexOf(q) >= 0 ? 'flex' : 'none'; });
 }
-function ppSet(v, on) { if (on) SF.ps[v] = true; else delete SF.ps[v]; $('ppLbl').textContent = ppLabel(); renderStock(); }
+function ppSet(v, on) { if (on) PP_SEL[v] = true; else delete PP_SEL[v]; $('ppLbl').textContent = ppLabel(); PP_CB(); }
 function ppAll(on) {
   [].forEach.call(document.querySelectorAll('#ppList .ppi'), function (l) {
     if (on && l.style.display === 'none') return;
     var c = l.querySelector('input'); c.checked = on;
-    if (on) SF.ps[c.value] = true; else delete SF.ps[c.value];
+    if (on) PP_SEL[c.value] = true; else delete PP_SEL[c.value];
   });
-  $('ppLbl').textContent = ppLabel(); renderStock();
+  $('ppLbl').textContent = ppLabel(); PP_CB();
 }
 document.addEventListener('mousedown', function (e) {
   var b = $('ppBox'); if (b && b.style.display !== 'none' && !e.target.closest('#ppBox') && !e.target.closest('#ppBtn')) b.style.display = 'none';
@@ -938,7 +956,7 @@ function viewStock() {
     '　' + chip('area', '', 'K區＋B區') + chip('area', 'K區', 'K區') + chip('area', 'B區', 'B區') + chip('area', 'B4', 'B4') +
     '　' + chip('type', '', '自購＋代工') + chip('type', '自購', '自購') + chip('type', '代工', '代工') +
     '　' + chip('all', false, '只看有庫存') + chip('all', true, '連賣完的也看') + '</div>' + zoneChips(f) +
-    '<div class="row">' + prodPick(uniq(STOCK.map(function (s) { return s.b.product; }))) +
+    '<div class="row">' + prodPick(uniq(STOCK.map(function (s) { return s.b.product; })), (SF.ps = SF.ps || {}), renderStock) +
     dd('o', '客戶（代工）', '全部客戶', uniq(STOCK.map(function (s) { return s.b.owner; }))) +
     '<div><label>年（種植／換盆日期）</label><select onchange="SF.y=this.value;renderStock()"><option value="">全部年份</option>' +
     years.map(function (y) { return '<option value="' + y + '"' + (f.y === y ? ' selected' : '') + '>' + y + ' 年</option>'; }).join('') + '</select></div>' +
