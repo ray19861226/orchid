@@ -732,7 +732,7 @@ function doPrint() { window.print(); }
    mac＝中一刀直送 SHARP（Mac「SHARP 出貨單」印表機：紙張 5½×8½，單子轉 90 度，可微調位置）
    a4 ＝A4 直式 */
 var PAPERS = { cyd: '中一刀（橫印 241×140）', mac: '中一刀・Mac 直送 SHARP（5½×8½）', a4: 'A4 直式' };
-function paperMode() { var m = localStorage.getItem('orchidPaper'); return PAPERS[m] ? m : 'cyd'; }
+function paperMode() { var m = localStorage.getItem('orchidPaper'); return PAPERS[m] ? m : (/Mac/.test(navigator.platform) ? 'mac' : 'cyd'); }   // Mac 預設直送 SHARP
 function applyPaper() {
   var m = paperMode(), x = num(localStorage.getItem('orchidPaperX')), y = num(localStorage.getItem('orchidPaperY')), css;
   if (m === 'a4') css = '@page { size: A4 portrait; margin: 4mm 4mm 4mm 9mm; }';
