@@ -112,8 +112,7 @@
   .form .fi { border: 0; border-radius: 0; width: 100%; height: 100%; min-height: 5.5mm; padding: 0 1mm; font: inherit; font-size: 12pt; background: #fff7cc; box-shadow: none; }
   .form .fi:focus { background: #ffe680; box-shadow: inset 0 0 0 2px var(--g); }
   .form .tbox { position: absolute; left: 126.2mm; top: 7.94mm; width: 66.8mm; background: #fff; font-family: "DFKai-SB", "BiauKai", "標楷體", "Kaiti TC", serif; font-size: 11pt; line-height: 1.25; padding: 1mm 2mm; white-space: normal; }
-  /* 三聯單 中一刀：9½" × 5½"（241 × 140 mm），橫的 */
-  @page { size: 241mm 140mm; margin: 3mm 4mm 3mm 8mm; }
+  /* 紙張大小由 applyPaper() 決定（每台電腦自己選，記在這台電腦） */
   @media print {
     body { background: #fff; zoom: 1 !important; }
     body > *:not(#printArea) { display: none !important; }
@@ -719,7 +718,7 @@ function viewPrint(no) {
     (o.void === '是' ? '<button class="btn red" onclick="deleteOrder(\'' + esc(no) + '\')">🗑 刪除這張單</button>' : '') +
     '<button class="btn" onclick="go(\'records\')">📋 出貨紀錄</button></div>' +
     (o.void === '是' ? '<p class="hint">這張單已作廢，庫存已經加回去了。要留著當紀錄就不用管它；不要了可以按「刪除這張單」。</p>' : '') +
-    '<div class="sheetwrap">' + r.html + '</div>' +
+    paperBar() + '<div class="sheetwrap">' + r.html + '</div>' +
     '<p class="hint">第一次列印：印表機選好後，「更多設定」裡把「頁首和頁尾」取消勾選，邊界選「預設」。位置偏了可以在試算表「設定」分頁調整「列印縮放」。</p>';
   $('printArea').innerHTML = r.html;
 }
@@ -728,6 +727,33 @@ function deleteOrder(no) {
   saveThen(call('apiDeleteOrder', no), '出貨單 ' + no + ' 已刪除', 'records');
 }
 function doPrint() { window.print(); }
+/* 列印紙張：每台電腦自己選
+   cyd＝中一刀橫印 241×140（Windows／原廠驅動程式）
+   mac＝中一刀直送 SHARP（Mac「SHARP 出貨單」印表機：紙張 5½×8½，單子轉 90 度，可微調位置）
+   a4 ＝A4 直式 */
+var PAPERS = { cyd: '中一刀（橫印 241×140）', mac: '中一刀・Mac 直送 SHARP（5½×8½）', a4: 'A4 直式' };
+function paperMode() { var m = localStorage.getItem('orchidPaper'); return PAPERS[m] ? m : 'cyd'; }
+function applyPaper() {
+  var m = paperMode(), x = num(localStorage.getItem('orchidPaperX')), y = num(localStorage.getItem('orchidPaperY')), css;
+  if (m === 'a4') css = '@page { size: A4 portrait; margin: 4mm 4mm 4mm 9mm; }';
+  else if (m === 'mac') css = '@page { size: 139.7mm 215.9mm; margin: 0; }\n@media print { html, body { margin: 0 !important; padding: 0 !important; }' +
+    ' #printArea { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; transform: translate(' + (5 + x) + 'mm, ' + (20 + y) + 'mm) rotate(90deg) translateY(-100%); } }';
+  else css = '@page { size: 241mm 140mm; margin: 3mm 4mm 3mm 8mm; }';
+  var el = $('paperCss');
+  if (!el) { el = document.createElement('style'); el.id = 'paperCss'; document.head.appendChild(el); }
+  el.textContent = css;
+}
+function setPaper(k, v) { localStorage.setItem(k, v); applyPaper(); if (VIEW.name === 'print') viewPrint(VIEW.arg); }
+function paperBar() {
+  var m = paperMode();
+  return '<div class="card" style="padding:10px 14px;margin:10px 0"><div class="row" style="align-items:flex-end">' +
+    '<div><label>這台電腦印在</label><select onchange="setPaper(\'orchidPaper\',this.value)">' +
+    Object.keys(PAPERS).map(function (k) { return '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + PAPERS[k] + '</option>'; }).join('') + '</select></div>' +
+    (m === 'mac' ? '<div><label>位置微調：橫（mm）</label><input type="number" step="1" value="' + num(localStorage.getItem('orchidPaperX')) + '" onchange="setPaper(\'orchidPaperX\',this.value)"></div>' +
+      '<div><label>位置微調：直（mm）</label><input type="number" step="1" value="' + num(localStorage.getItem('orchidPaperY')) + '" onchange="setPaper(\'orchidPaperY\',this.value)"></div>' : '') +
+    '</div>' + (m === 'mac' ? '<p class="hint" style="margin:6px 0 0">印表機選「SHARP 出貨單（中一刀・手送）」，紙短邊朝印表機放。印出來偏了：被切掉的那邊往反方向調（可以打負數），每次調 5 左右。</p>' : '') + '</div>';
+}
+applyPaper();
 function voidOrder(no, flag) {
   if (!confirm(flag ? '確定作廢出貨單 ' + no + '？作廢後庫存會加回去。' : '取消作廢？庫存會再扣掉。')) return;
   saveThen(call('apiVoidOrder', no, flag), flag ? '已作廢' : '已取消作廢', 'print', no);
