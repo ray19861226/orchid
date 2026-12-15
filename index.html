@@ -1030,6 +1030,20 @@ function bulkDiff(no) {
 function bulkCount() { return Object.keys(BULK).filter(function (k) { return Object.keys(bulkDiff(k)).length; }).length; }
 /* 勾選好幾批：在其中一批打字，其他勾選的同一欄一起改 */
 var SEL = {}, SEL_LAST = null;
+/* 勾起來的批次，剩餘數量加總（有改還沒存的，照改的數字算） */
+function selSumHtml() {
+  var t = { '小苗': 0, '中苗': 0, '大苗': 0 }, all = 0, notOut = 0;
+  selNos().forEach(function (k) {
+    var x = findStock(k); if (!x) return;
+    if (x.stage === '未出瓶') { notOut++; return; }
+    var e = BULK[k] && BULK[k].actual, q = e !== undefined && String(e).trim() !== '' ? num(e) : x.qty;
+    if (t[x.stage] !== undefined) t[x.stage] += q;
+    all += q;
+  });
+  var parts = Object.keys(t).filter(function (k) { return t[k]; }).map(function (k) { return k + ' ' + fmt(t[k]); });
+  return '剩餘數量合計 <b style="font-size:22px;color:var(--g)">' + fmt(all) + '</b> 株' + (parts.length > 1 ? '（' + parts.join('、') + '）' : '') + (notOut ? '，另有 ' + notOut + ' 批未出瓶' : '');
+}
+function selSumUpdate() { var e = $('selSum'); if (e) e.innerHTML = selSumHtml(); }
 function selNos() { return Object.keys(SEL).filter(function (k) { return SEL[k]; }); }
 function selRefresh() {
   [].forEach.call(document.querySelectorAll('#s_list .selbox'), function (c) { c.checked = !!SEL[c.getAttribute('data-no')]; var tr = $('bkr' + c.getAttribute('data-no')); if (tr) tr.classList.toggle('sel', c.checked); });
@@ -1040,7 +1054,7 @@ function selRefresh() {
     var ow = {}, vd = {};
     selNos().forEach(function (k) { var x = findStock(k); if (!x) return; if (x.b.owner) ow[x.b.owner] = (ow[x.b.owner] || 0) + 1; if (x.b.vendor) vd[x.b.vendor] = (vd[x.b.vendor] || 0) + 1; });
     var o2 = function (m, t, pre) { return Object.keys(m).sort().map(function (k) { return '<option value="' + pre + esc(k) + '">' + esc(k) + '（' + t + '，' + m[k] + ' 批）</option>'; }).join(''); };
-    bar.innerHTML = n ? '已勾 <b>' + n + '</b> 批：在任何一批打字，其他勾的那幾批<b>同一欄會一起改</b>　' +
+    bar.innerHTML = n ? '<div id="selSum" style="margin-bottom:6px">' + selSumHtml() + '</div>已勾 <b>' + n + '</b> 批：在任何一批打字，其他勾的那幾批<b>同一欄會一起改</b>　' +
       '<select style="width:auto;display:inline-block;padding:6px 8px;font-size:16px;margin:0 6px" onchange="selDrop(this.value)"><option value="">剔除某一家（不勾）…</option>' +
       (Object.keys(ow).length ? '<optgroup label="客戶（代工）">' + o2(ow, '客戶', 'o:') + '</optgroup>' : '') +
       (Object.keys(vd).length ? '<optgroup label="進貨廠商">' + o2(vd, '廠商', 'v:') + '</optgroup>' : '') + '</select>' +
@@ -1065,6 +1079,7 @@ function selClick(e, el) {
   SEL_LAST = i; selRefresh();
 }
 function bulkSet(no, k, v, noCopy) {
+  if (!noCopy && (k === 'actual' || k === 'dead')) setTimeout(selSumUpdate, 0);
   if (!noCopy && SEL[no]) selNos().forEach(function (o) {
     if (o === no) return;
     var tr = $('bkr' + o), el = tr && tr.querySelector('[data-k="' + k + '"]');
