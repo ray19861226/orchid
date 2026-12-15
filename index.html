@@ -877,7 +877,7 @@ function stockRows() {
     if (f.to && num(d[0]) > num(f.to)) return false;
     if (f.p && s.b.product !== f.p) return false;
     if (f.o && s.b.owner !== f.o) return false;
-    var hay = [s.b.product, s.b.no, s.b.beds, s.b.owner, s.b.vendor, s.spec, rocShow(s.date)].join(' ').toLowerCase();
+    var hay = [s.b.product, s.b.no, s.b.beds, s.b.owner, s.b.vendor, s.spec, rocShow(s.date), s.b.note].join(' ').toLowerCase();
     return q.every(function (w) { return hay.indexOf(w) >= 0; });
   }).sort(function (a, b) {   // 照日期由舊到新，同一天再照品名、批號
     return (num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, ''))) || String(a.b.product).localeCompare(String(b.b.product)) || String(a.b.no).localeCompare(String(b.b.no));
@@ -900,7 +900,7 @@ function renderStock() {
   var ph = rocShow(BULK_DATE);
   $('s_list').innerHTML = '<div class="gridwrap"><table class="list gridnav"><tr><th><label style="display:flex;gap:6px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" id="selAll" style="width:20px;height:20px" onclick="selAll(this.checked)" title="全部勾選"' + (rows.length && rows.slice(0, 400).every(function (s) { return SEL[s.b.no]; }) ? ' checked' : '') + '>品名</label></th><th>階段</th><th>床位</th><th class="num">剩餘數量</th>' +
     '<th>小苗<br>種植日期</th><th class="num">出瓶數</th><th>中苗<br>換盆日期</th><th class="num">換盆數</th><th>大苗<br>換盆日期</th><th class="num">換盆數</th><th class="num">良率</th>' +
-    '<th style="background:#fdf1d8">死苗</th><th>結果</th></tr>' +
+    '<th style="background:#fdf1d8">死苗</th><th style="min-width:180px">備註</th><th>結果</th></tr>' +
     rows.slice(0, 400).map(function (s) {
       var no = s.b.no, b = s.b, x = BULK[no] || {}, st = s.stage;
       var notOut = st === '未出瓶';
@@ -930,9 +930,10 @@ function renderStock() {
         c1 + c2 + c3 +
         '<td class="num">' + yld + '</td>' +
         '<td>' + (notOut ? '' : I(no, 'dead', 76, V(x, 'dead', ''), 'n')) + '</td>' +
+        '<td style="white-space:normal">' + noteBox(no, V(x, 'note', b.note || '')) + '</td>' +
         '<td id="bkres' + esc(no) + '" style="white-space:normal;min-width:120px">' + bulkResult(s) + '</td></tr>';
     }).join('') + '</table></div>' + (rows.length > 400 ? '<p class="hint">只顯示前 400 批，請用上面的條件縮小範圍。</p>' : rows.length ? '' : '<p class="hint">沒有符合的批次</p>');
-  [].forEach.call(document.querySelectorAll('#s_list .bedbox'), autoH);
+  [].forEach.call(document.querySelectorAll('#s_list .bedbox'), autoH);   // 床位、備註都會自動長高
   var shown = {}; rows.slice(0, 400).forEach(function (x) { shown[x.b.no] = 1; });
   Object.keys(SEL).forEach(function (k) { if (!shown[k]) delete SEL[k]; });   // 換了篩選條件，看不到的就不算勾
   selRefresh();
@@ -950,6 +951,9 @@ function bedBox(no, v) {
   var s = findStock(no), ph = s && !String(v || '').trim() && s.b.area === 'B區' ? ' placeholder="' + (isB4(s.b) ? 'B4' : 'B區') + '待填"' : '';
   return '<textarea data-k="beds" rows="1"' + ph + ' class="bedbox" oninput="autoH(this);bulkSet(\'' + esc(no) + '\',\'beds\',this.value.replace(/\u2011/g,\'-\'))">' + esc(String(v).replace(/-/g, '\u2011')) + '</textarea>';
 }
+function noteBox(no, v) {
+  return '<textarea data-k="note" rows="1" class="bedbox" style="text-align:left;min-width:170px" placeholder="打字" oninput="autoH(this);bulkSet(\'' + esc(no) + '\',\'note\',this.value)">' + esc(v) + '</textarea>';
+}
 function autoH(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
 /* 這一批在表格裡改了什麼（只算有改的） */
 function bulkDiff(no) {
@@ -961,6 +965,7 @@ function bulkDiff(no) {
   if (d.dead !== undefined && d.actual !== undefined && num(d.actual) === s.qty - num(d.dead)) delete d.actual;   // 剩餘數量是死苗算出來的，只算一次死苗
   ['qM', 'qL', 'rM', 'rL', 'oQ', 'oD'].forEach(function (k) { if (filled(k)) d[k] = x[k]; });
   if (x.beds !== undefined && String(x.beds).trim() !== String(s.b.beds || '').trim()) d.beds = String(x.beds).trim();
+  if (x.note !== undefined && String(x.note).trim() !== String(s.b.note || '').trim()) d.note = String(x.note).trim();
   ['sDate', 'mDate', 'lDate'].forEach(function (k) { if (x[k] !== undefined && rocDate(x[k]) !== rocDate(s.b[k])) d[k] = x[k]; });
   ['sQty', 'sRepot', 'mRepot'].forEach(function (k) { if (x[k] !== undefined && String(x[k]).trim() !== '' && num(x[k]) !== num(s.b[k])) d[k] = x[k]; });
   return d;
@@ -1007,7 +1012,7 @@ function bulkSet(no, k, v, noCopy) {
     if (o === no) return;
     var tr = $('bkr' + o), el = tr && tr.querySelector('[data-k="' + k + '"]');
     if (!el) return;   // 那一批沒有這一欄（例如還沒到這個階段）就跳過
-    el.value = el.classList.contains('bedbox') ? String(v).replace(/-/g, '\u2011') : v;
+    el.value = k === 'beds' ? String(v).replace(/-/g, '\u2011') : v;
     if (el.classList.contains('bedbox')) autoH(el);
     bulkSet(o, k, v, true);
   });
@@ -1031,7 +1036,7 @@ function bulkSet(no, k, v, noCopy) {
 }
 function bulkResult(s) {
   var x = BULK[s.b.no] || {}, d = bulkDiff(s.b.no), q = s.qty, parts = [], out = '';
-  if (d.beds !== undefined || d.sDate || d.mDate || d.lDate || d.sQty || d.sRepot || d.mRepot) parts.push('改資料');
+  if (d.beds !== undefined || d.note !== undefined || d.sDate || d.mDate || d.lDate || d.sQty || d.sRepot || d.mRepot) parts.push('改資料');
   if (d.oD !== undefined && d.oQ === undefined) parts.push('<span class="warn">請填出瓶數</span>');
   if (d.rM !== undefined && d.qM === undefined) parts.push('<span class="warn">請填換盆數</span>');
   if (d.rL !== undefined && d.qL === undefined) parts.push('<span class="warn">請填換盆數</span>');
@@ -1059,6 +1064,7 @@ function saveBulk() {
     var who = s.b.product + '（' + no + '）';
     var ed = {}, hasEd = false;
     if (d.beds !== undefined) { ed.beds = d.beds; hasEd = true; }
+    if (d.note !== undefined) { ed.note = d.note; hasEd = true; }
     ['sDate', 'mDate', 'lDate'].forEach(function (k) { if (d[k] !== undefined) { if (!okDate(d[k])) bad.push(who + ' 日期看不懂：' + d[k]); ed[k] = rocDate(d[k]); hasEd = true; } });
     ['sQty', 'sRepot', 'mRepot'].forEach(function (k) { if (d[k] !== undefined) { if (num(d[k]) <= 0) bad.push(who + ' 數量不對：' + d[k]); ed[k] = num(d[k]); hasEd = true; } });
     if (hasEd) { ed.no = no; ed.action = '修改'; items.push(ed); c['改資料']++; }
