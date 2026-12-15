@@ -744,18 +744,19 @@ var PAPERS = { cyd: '中一刀（橫印 241×140）', mac: '中一刀・Mac 直�
 function paperMode() { var m = localStorage.getItem('orchidPaper'); return PAPERS[m] ? m : (/Mac/.test(navigator.platform) ? 'mac' : 'cyd'); }   // Mac 預設直送 SHARP
 function applyPaper() {
   var m = paperMode(), x = num(localStorage.getItem('orchidPaperX')), y = num(localStorage.getItem('orchidPaperY')), css;
+  var k = num(localStorage.getItem('orchidPaperS') || 100) / 100 || 1;   // 大小 %
   var shift = '\n@media print { #printArea { position: relative; left: ' + x + 'mm; top: ' + y + 'mm; } }';   // 位置微調
   if (m === 'a4') css = '@page { size: A4 portrait; margin: 4mm 4mm 4mm 9mm; }' + shift;
   else if (m === 'mac') css = '@page { size: 139.7mm 215.9mm; margin: 0; }\n@media print { html, body { margin: 0 !important; padding: 0 !important; }' +
     // 頁面固定在紙張大小裡（不然 Safari 會以為放不下、整頁縮小）；單子原尺寸 207.7×152 mm，轉 90 度後放大到填滿（四邊留 4 mm）
     ' #printArea { position: absolute; left: 0; top: 0; width: 139.7mm; height: 215.9mm; overflow: hidden; }' +
     ' #printArea .form { zoom: 1 !important; position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0;' +
-    ' transform: translate(' + (4 - y) + 'mm, ' + (4 + x) + 'mm) rotate(90deg) scale(' + (207.9 / 207.7).toFixed(4) + ', ' + (131.7 / 152).toFixed(4) + ') translateY(-100%); } }';
+    ' transform: translate(' + (4 - y) + 'mm, ' + (4 + x) + 'mm) rotate(90deg) scale(' + (k * 207.9 / 207.7).toFixed(4) + ', ' + (k * 131.7 / 152).toFixed(4) + ') translateY(-100%); } }';
   // 中一刀橫印：頁面固定在紙張大小裡（移位置也不會讓瀏覽器整頁縮小），單子放大到填滿（左右留 8 mm、上下留 4–5 mm）
   else css = '@page { size: 241mm 140mm; margin: 0; }\n@media print { html, body { margin: 0 !important; padding: 0 !important; }' +
     ' #printArea { position: relative; width: 241mm; height: 139mm; overflow: hidden; }' +
     ' #printArea .form { zoom: 1 !important; position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0;' +
-    ' transform: translate(' + (8 + x) + 'mm, ' + (4 + y) + 'mm) scale(' + (225 / 207.7).toFixed(4) + ', ' + (131 / 152).toFixed(4) + '); } }';
+    ' transform: translate(' + (8 + x) + 'mm, ' + (4 + y) + 'mm) scale(' + (k * 225 / 207.7).toFixed(4) + ', ' + (k * 131 / 152).toFixed(4) + '); } }';
   var el = $('paperCss');
   if (!el) { el = document.createElement('style'); el.id = 'paperCss'; document.head.appendChild(el); }
   el.textContent = css;
@@ -766,10 +767,11 @@ function paperBar() {
   return '<div class="card" style="padding:10px 14px;margin:10px 0"><div class="row" style="align-items:flex-end">' +
     '<div><label>這台電腦印在</label><select onchange="setPaper(\'orchidPaper\',this.value)">' +
     Object.keys(PAPERS).map(function (k) { return '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + PAPERS[k] + '</option>'; }).join('') + '</select></div>' +
+    (m !== 'a4' ? '<div><label>大小（%）</label><input type="number" step="1" value="' + (num(localStorage.getItem('orchidPaperS')) || 100) + '" onchange="setPaper(\'orchidPaperS\',this.value)"></div>' : '') +
     ('<div><label>位置微調：橫（mm）</label><input type="number" step="1" value="' + num(localStorage.getItem('orchidPaperX')) + '" onchange="setPaper(\'orchidPaperX\',this.value)"></div>' +
       '<div><label>位置微調：直（mm）</label><input type="number" step="1" value="' + num(localStorage.getItem('orchidPaperY')) + '" onchange="setPaper(\'orchidPaperY\',this.value)"></div>') +
     '</div><p class="hint" style="margin:6px 0 0">' + (m === 'mac' ? '印表機選「SHARP 出貨單（中一刀・手送）」，紙長邊朝印表機放。' : '') +
-    '位置微調是照單子正著看：橫打正數往右移、負數往左移；直打正數往下移、負數往上移。每次調 5 左右。</p></div>';
+    '太大被切掉就把大小調小（例如 95、90）。位置微調是照單子正著看：橫打正數往右移、負數往左移；直打正數往下移、負數往上移。每次調 5 左右。</p></div>';
 }
 applyPaper();
 function voidOrder(no, flag) {
