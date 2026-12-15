@@ -737,7 +737,10 @@ function applyPaper() {
   var m = paperMode(), x = num(localStorage.getItem('orchidPaperX')), y = num(localStorage.getItem('orchidPaperY')), css;
   if (m === 'a4') css = '@page { size: A4 portrait; margin: 4mm 4mm 4mm 9mm; }';
   else if (m === 'mac') css = '@page { size: 139.7mm 215.9mm; margin: 0; }\n@media print { html, body { margin: 0 !important; padding: 0 !important; }' +
-    ' #printArea { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; transform: translate(' + (5 + x) + 'mm, ' + (20 + y) + 'mm) rotate(90deg) translateY(-100%); } }';
+    // 頁面固定在紙張大小裡（不然 Safari 會以為放不下、整頁縮小）；單子原尺寸 207.7×152 mm，轉 90 度後放大到填滿（四邊留 4 mm）
+    ' #printArea { position: absolute; left: 0; top: 0; width: 139.7mm; height: 215.9mm; overflow: hidden; }' +
+    ' #printArea .form { zoom: 1 !important; position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0;' +
+    ' transform: translate(' + (4 + x) + 'mm, ' + (4 + y) + 'mm) rotate(90deg) scale(' + (207.9 / 207.7).toFixed(4) + ', ' + (131.7 / 152).toFixed(4) + ') translateY(-100%); } }';
   else css = '@page { size: 241mm 140mm; margin: 3mm 4mm 3mm 8mm; }';
   var el = $('paperCss');
   if (!el) { el = document.createElement('style'); el.id = 'paperCss'; document.head.appendChild(el); }
