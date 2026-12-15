@@ -824,7 +824,7 @@ function renderRecords() {
 
 /* ===================== 庫存：查詢＋直接修改（換盆・死苗・盤點・床位・日期） ===================== */
 var BULK = {}, BULK_DATE = '';
-function newFilter() { return { area: '', stage: '', type: '', all: false, q: '', y: '', ms: {}, p: '', o: '', from: '', to: '' }; }
+function newFilter() { return { area: '', stage: '', type: '', all: false, q: '', y: '', ms: {}, ps: {}, o: '', from: '', to: '' }; }
 var SF = null;
 /* 庫存用的日期：目前階段的種植／換盆日期；還沒出瓶的用進貨日期 */
 /* 庫存表點標題排序：第一次小到大，再點大到小，第三次回到原本（日期舊到新） */
@@ -858,6 +858,45 @@ function stockTh(k, label, cls, style) {
     '<i>' + (SSK === k ? (SSD > 0 ? '▲' : '▼') : '⇅') + '</i></th>';
 }
 function stockDate(s) { return rocDate(s.date) || rocDate(s.b.date) || ''; }
+/* 品名複選：點開來勾，可以打字找 */
+function ppLabel() {
+  var sel = Object.keys(SF.ps).filter(function (k) { return SF.ps[k]; });
+  return sel.length ? (sel.length <= 3 ? sel.join('、') : sel.slice(0, 3).join('、') + ' 等 ' + sel.length + ' 個') : '全部品名';
+}
+function prodPick(list) {
+  SF.ps = SF.ps || {};
+  return '<div style="position:relative"><label>品名（可以複選）</label>' +
+    '<button type="button" id="ppBtn" onclick="ppToggle()" style="width:100%;text-align:left;font-size:19px;padding:11px 34px 11px 12px;border:1.5px solid #c5ccc6;border-radius:10px;background:#fff;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;font-family:inherit">' +
+    '<span id="ppLbl">' + esc(ppLabel()) + '</span><span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#777">▾</span></button>' +
+    '<div id="ppBox" style="display:none;position:absolute;left:0;top:100%;z-index:20;min-width:100%;width:340px;background:#fff;border:1.5px solid #9bb8a0;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:10px;margin-top:4px">' +
+    '<input id="ppQ" placeholder="打字找品名" oninput="ppFind(this.value)" style="font-size:17px;padding:8px 10px;margin-bottom:6px">' +
+    '<div style="display:flex;gap:6px;margin-bottom:6px"><button type="button" class="btn small" onclick="ppAll(true)">全選（找到的）</button><button type="button" class="btn small" onclick="ppAll(false)">全部取消</button><span style="flex:1"></span><button type="button" class="btn small pri" onclick="ppToggle(false)">好了</button></div>' +
+    '<div id="ppList" style="max-height:340px;overflow:auto">' + list.map(function (v) {
+      return '<label class="ppi" data-v="' + esc(String(v).toLowerCase()) + '" style="display:flex;gap:8px;align-items:center;padding:6px 4px;margin:0;font-size:17px;cursor:pointer;border-bottom:1px solid #f0f0f0"><input type="checkbox" style="width:20px;height:20px;flex:none" value="' + esc(v) + '"' + (SF.ps[v] ? ' checked' : '') + ' onchange="ppSet(this.value,this.checked)">' + esc(v) + '</label>';
+    }).join('') + '</div></div></div>';
+}
+function ppToggle(open) {
+  var b = $('ppBox'); if (!b) return;
+  if (open === undefined) open = b.style.display === 'none';
+  b.style.display = open ? '' : 'none';
+  if (open) { var q = $('ppQ'); q.value = ''; ppFind(''); q.focus(); }
+}
+function ppFind(q) {
+  q = String(q || '').trim().toLowerCase();
+  [].forEach.call(document.querySelectorAll('#ppList .ppi'), function (l) { l.style.display = !q || l.getAttribute('data-v').indexOf(q) >= 0 ? 'flex' : 'none'; });
+}
+function ppSet(v, on) { if (on) SF.ps[v] = true; else delete SF.ps[v]; $('ppLbl').textContent = ppLabel(); renderStock(); }
+function ppAll(on) {
+  [].forEach.call(document.querySelectorAll('#ppList .ppi'), function (l) {
+    if (on && l.style.display === 'none') return;
+    var c = l.querySelector('input'); c.checked = on;
+    if (on) SF.ps[c.value] = true; else delete SF.ps[c.value];
+  });
+  $('ppLbl').textContent = ppLabel(); renderStock();
+}
+document.addEventListener('mousedown', function (e) {
+  var b = $('ppBox'); if (b && b.style.display !== 'none' && !e.target.closest('#ppBox') && !e.target.closest('#ppBtn')) b.style.display = 'none';
+});
 function viewStock() {
   SF = SF || newFilter();
   if (!BULK_DATE) BULK_DATE = rocShow(todayRoc());
@@ -878,7 +917,7 @@ function viewStock() {
     '　' + chip('area', '', 'K區＋B區') + chip('area', 'K區', 'K區') + chip('area', 'B區', 'B區') + chip('area', 'B4', 'B4') +
     '　' + chip('type', '', '自購＋代工') + chip('type', '自購', '自購') + chip('type', '代工', '代工') +
     '　' + chip('all', false, '只看有庫存') + chip('all', true, '連賣完的也看') + '</div>' +
-    '<div class="row">' + dd('p', '品名', '全部品名', uniq(STOCK.map(function (s) { return s.b.product; }))) +
+    '<div class="row">' + prodPick(uniq(STOCK.map(function (s) { return s.b.product; }))) +
     dd('o', '客戶（代工）', '全部客戶', uniq(STOCK.map(function (s) { return s.b.owner; }))) +
     '<div><label>年（種植／換盆日期）</label><select onchange="SF.y=this.value;renderStock()"><option value="">全部年份</option>' +
     years.map(function (y) { return '<option value="' + y + '"' + (f.y === y ? ' selected' : '') + '>' + y + ' 年</option>'; }).join('') + '</select></div>' +
@@ -914,6 +953,7 @@ document.addEventListener('keydown', function (e) {
 function stockRows() {
   var f = SF, q = (f.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   var ms = Object.keys(f.ms).filter(function (k) { return f.ms[k]; });
+  var pss = Object.keys(f.ps || {}).filter(function (k) { return f.ps[k]; });
   return STOCK.filter(function (s) {
     if (f.stage && s.stage !== f.stage) return false;
     if (f.type && s.b.type !== f.type) return false;
@@ -924,7 +964,7 @@ function stockRows() {
     if (ms.length && ms.indexOf(d[1]) < 0) return false;
     if (f.from && num(d[0]) < num(f.from)) return false;
     if (f.to && num(d[0]) > num(f.to)) return false;
-    if (f.p && s.b.product !== f.p) return false;
+    if (pss.length && !f.ps[s.b.product]) return false;
     if (f.o && s.b.owner !== f.o) return false;
     var hay = [s.b.product, s.b.no, s.b.beds, s.b.owner, s.b.vendor, s.spec, rocShow(s.date), s.b.note].join(' ').toLowerCase();
     return q.every(function (w) { return hay.indexOf(w) >= 0; });
