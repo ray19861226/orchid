@@ -801,14 +801,24 @@ function viewRecords() {
     '<div><label>到</label><input id="r_to" placeholder="例 115/12/31（空白＝到今天）" value="' + esc(R.to ? rocShow(R.to) : '') + '" onchange="VIEW.r.to=rocDate(this.value);this.value=VIEW.r.to?rocShow(VIEW.r.to):\'\';renderRecords()"></div>' +
     '<div class="chips" style="padding-bottom:6px">' + dq('本月', y + '.' + p2(m) + '.01', y + '.' + p2(m) + '.' + lastDay(y, m)) + dq('上個月', py + '.' + p2(pm) + '.01', py + '.' + p2(pm) + '.' + lastDay(py, pm)) +
     dq('今年', y + '.01.01', y + '.12.31') + dq('去年', (y - 1) + '.01.01', (y - 1) + '.12.31') + dq('全部日期', '', '') +
-    '<button class="btn small" onclick="VIEW.r={q:\'\',c:\'\',ps:{},a:\'\',from:\'\',to:\'\'};viewRecords()">清除全部條件</button></div></div>' +
-    '<div id="r_sum" class="sum" style="margin-top:12px"></div><div id="r_list" style="margin-top:12px"></div>';
+    '<button class="btn small" onclick="VIEW.r={q:\'\',c:\'\',ps:{},rd:{},a:\'\',from:\'\',to:\'\'};viewRecords()">清除全部條件</button></div></div>' +
+    '<div id="r_rd" style="margin-top:8px"></div><div id="r_sum" class="sum" style="margin-top:12px"></div><div id="r_list" style="margin-top:12px"></div>';
   renderRecords();
 }
 function renderRecords() {
   var R = VIEW.r, q = (R.q || '').trim().toLowerCase();
   var pss = Object.keys(R.ps || {}).filter(function (k) { return R.ps[k]; }), pOn = function (l) { return !pss.length || R.ps[l.product]; };
   var dn = function (v) { return num(String(rocDate(v) || '').replace(/\./g, '')); }, df = R.from ? dn(R.from) : 0, dt = R.to ? dn(R.to) : 0;
+  var bByNo = {}; DATA.batches.forEach(function (b) { bByNo[b.no] = b; });
+  var repotOf = function (l) {   // 出貨明細有記換盆日期就用；沒有就用那一批該階段的種植／換盆日期
+    var d = rocDate(l.repotDate);
+    if (!d) { var b = bByNo[l.batch]; if (b) d = rocDate(l.stage === '大苗' ? b.lDate : l.stage === '中苗' ? b.mDate : l.stage === '小苗' ? b.sDate : (b.lDate || b.mDate || b.sDate)); }
+    return d || '';
+  };
+  R.rd = R.rd || {};
+  var rds = Object.keys(R.rd).filter(function (k) { return R.rd[k]; });
+  var rdKey = function (l) { return repotOf(l) || '無'; };
+  var lOn = function (l) { return pOn(l) && (!rds.length || R.rd[rdKey(l)]); };
   var byNo = {};
   DATA.lines.forEach(function (l) { (byNo[l.no] = byNo[l.no] || []).push(l); });
   var rows = DATA.orders.slice().sort(function (a, b) { return num(String(b.date).replace(/\./g, '')) - num(String(a.date).replace(/\./g, '')) || String(b.no).localeCompare(String(a.no)); }).filter(function (o) {
@@ -821,17 +831,21 @@ function renderRecords() {
     if (!q) return true;
     return [o.no, o.customer, rocShow(o.date)].concat(ls.map(function (l) { return l.product + ' ' + l.batch; })).join(' ').toLowerCase().indexOf(q) >= 0;
   });
-  var sq = 0, sa = 0, cnt = 0, byP = {};
-  var bByNo = {}; DATA.batches.forEach(function (b) { bByNo[b.no] = b; });
-  var repotOf = function (l) {   // 出貨明細有記換盆日期就用；沒有就用那一批該階段的種植／換盆日期
-    var d = rocDate(l.repotDate);
-    if (!d) { var b = bByNo[l.batch]; if (b) d = rocDate(l.stage === '大苗' ? b.lDate : l.stage === '中苗' ? b.mDate : l.stage === '小苗' ? b.sDate : (b.lDate || b.mDate || b.sDate)); }
-    return d || '';
-  };
+  // 換盆日期：列出目前條件（品名、日期、客戶…）下出過貨的換盆日期，可以點好幾個
+  var avail = {};
+  rows.forEach(function (o) { if (o.void === '是') return; (byNo[o.no] || []).forEach(function (l) { if (pOn(l)) { var k = rdKey(l); avail[k] = (avail[k] || 0) + num(l.qty); } }); });
+  Object.keys(R.rd).forEach(function (k) { if (!avail[k]) delete R.rd[k]; });   // 換了品名，已經沒有的日期就不算
+  rds = Object.keys(R.rd).filter(function (k) { return R.rd[k]; });
+  var ak = Object.keys(avail).sort(function (a, b) { return a === '無' ? 1 : b === '無' ? -1 : dn(b) - dn(a); });
+  $('r_rd').innerHTML = ak.length ? '<label>換盆日期（可以點好幾個，括號是已出貨數量）</label><div class="chips" style="margin-top:2px;max-height:150px;overflow:auto">' +
+    '<span class="chip' + (rds.length ? '' : ' on') + '" onclick="VIEW.r.rd={};renderRecords()">全部換盆日期</span>' +
+    ak.map(function (k) { return '<span class="chip' + (R.rd[k] ? ' on' : '') + '" style="padding:6px 11px" onclick="VIEW.r.rd[\'' + k + '\']=!VIEW.r.rd[\'' + k + '\'];renderRecords()">' + (k === '無' ? '沒有日期' : rocShow(k)) + '<small style="opacity:.75">（' + fmt(avail[k]) + '）</small></span>'; }).join('') + '</div>' : '';
+  if (rds.length) rows = rows.filter(function (o) { return (byNo[o.no] || []).some(lOn); });
+  var sq = 0, sa = 0, cnt = 0, byP = {}, byR = {};
   var cells = rows.map(function (o) {
     var ls = (byNo[o.no] || []).sort(function (a, b) { return a.seq - b.seq; });
-    var use = ls.filter(pOn), tq = 0, ta = 0;
-    use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); if (o.void !== '是') byP[l.product] = (byP[l.product] || 0) + num(l.qty); });
+    var use = ls.filter(lOn), tq = 0, ta = 0;
+    use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); if (o.void !== '是') { byP[l.product] = (byP[l.product] || 0) + num(l.qty); byR[rdKey(l)] = (byR[rdKey(l)] || 0) + num(l.qty); } });
     if (o.void !== '是') { sq += tq; sa += ta; cnt++; }
     return '<tr class="click" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td>' + esc(o.no) + (o.void === '是' ? '<span class="tag x">作廢</span> <button class="btn small red" style="padding:3px 10px;font-size:14px" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')">🗑 刪除</button>' : '') + '</td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
       esc(use.length ? use[0].product + (use.length > 1 ? ' 等' + use.length + '項' : '') : '') + '</td><td>' +
@@ -839,8 +853,9 @@ function renderRecords() {
   });
   var pk = Object.keys(byP).sort(function (a, b) { return byP[b] - byP[a]; });
   $('r_sum').innerHTML = '<div>出貨單<b>' + cnt + ' 張</b>' + (R.from || R.to ? '<small style="display:block;font-size:13px">' + (R.from ? esc(rocShow(R.from)) : '最早') + ' ～ ' + (R.to ? esc(rocShow(R.to)) : '今天') + '</small>' : '') + '</div>' +
-    '<div>' + (pss.length ? '選的品名' : '') + '總數量<b>' + fmt(sq) + '</b></div><div>金額<b>' + fmt(sa) + '</b></div>' +
-    (pk.length > 1 && (pss.length > 1 || pk.length <= 12) ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各品名：' + pk.map(function (k) { return esc(k) + ' <b style="display:inline;font-size:17px">' + fmt(byP[k]) + '</b>'; }).join('　') + '</div>' : '');
+    '<div>' + (pss.length || rds.length ? '篩選後' : '') + '已出貨總數量<b>' + fmt(sq) + '</b></div><div>金額<b>' + fmt(sa) + '</b></div>' +
+    (pk.length > 1 && (pss.length > 1 || pk.length <= 12) ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各品名：' + pk.map(function (k) { return esc(k) + ' <b style="display:inline;font-size:17px">' + fmt(byP[k]) + '</b>'; }).join('　') + '</div>' : '') +
+    (rds.length > 1 ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各換盆日期：' + rds.sort(function (a, b) { return dn(a) - dn(b); }).map(function (k) { return (k === '無' ? '沒有日期' : esc(rocShow(k))) + ' <b style="display:inline;font-size:17px">' + fmt(byR[k] || 0) + '</b>'; }).join('　') + '</div>' : '');
   $('r_list').innerHTML = '<div style="overflow-x:auto"><table class="list"><tr><th>單號</th><th>日期</th><th>客戶</th><th>品名</th><th>換盆日期</th><th class="num">數量</th><th class="num">金額</th></tr>' +
     cells.slice(0, 300).join('') + '</table></div>' + (rows.length > 300 ? '<p class="hint">只顯示最新 300 張，請用上面的條件縮小範圍。</p>' : '') +
     '<p class="hint">合計不含作廢的單。</p>';
