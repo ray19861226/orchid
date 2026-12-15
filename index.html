@@ -734,8 +734,11 @@ function viewPrint(no) {
     '<p class="hint">第一次列印：印表機選好後，「更多設定」裡把「頁首和頁尾」取消勾選，邊界選「預設」。位置偏了可以在試算表「設定」分頁調整「列印縮放」。</p>';
   $('printArea').innerHTML = r.html;
 }
+function isToB_client(o) { return o.deduct !== '否' && /^B/i.test(String(o.customer || '').trim()); }
 function deleteOrder(no) {
-  if (!confirm('確定要刪除出貨單 ' + no + '？\n\n刪除後紀錄就沒了，找不回來。\n（庫存不會變，作廢時已經加回去了）')) return;
+  var o = DATA.orders.filter(function (x) { return String(x.no) === String(no); })[0], isVoid = o && o.void === '是';
+  if (!confirm('確定要刪除出貨單 ' + no + (o ? '（' + rocShow(o.date) + ' ' + o.customer + '）' : '') + '？\n\n刪除後紀錄就沒了，找不回來。\n' +
+    (isVoid ? '（庫存不會變，作廢時已經加回去了）' : '這張單出的苗會加回庫存' + (o && isToB_client(o) ? '，轉到 B區的那批也會收回' : '') + '。\n只是要暫時取消的話，請改用「作廢」（之後還能救回來）。'))) return;
   saveThen(call('apiDeleteOrder', no), '出貨單 ' + no + ' 已刪除', 'records');
 }
 function doPrint() { window.print(); }
@@ -847,7 +850,7 @@ function renderRecords() {
     var use = ls.filter(lOn), tq = 0, ta = 0;
     use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); if (o.void !== '是') { byP[l.product] = (byP[l.product] || 0) + num(l.qty); byR[rdKey(l)] = (byR[rdKey(l)] || 0) + num(l.qty); } });
     if (o.void !== '是') { sq += tq; sa += ta; cnt++; }
-    return '<tr class="click" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td>' + esc(o.no) + (o.void === '是' ? '<span class="tag x">作廢</span> <button class="btn small red" style="padding:3px 10px;font-size:14px" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')">🗑 刪除</button>' : '') + '</td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
+    return '<tr class="click" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td>' + esc(o.no) + (o.void === '是' ? '<span class="tag x">作廢</span>' : '') + ' <button class="btn small red" style="padding:3px 10px;font-size:14px" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')" title="刪除這張出貨單">🗑 刪除</button>' + '</td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
       esc(use.length ? use[0].product + (use.length > 1 ? ' 等' + use.length + '項' : '') : '') + '</td><td>' +
       uniq(use.map(repotOf).filter(Boolean)).sort().map(rocShow).join('<br>') + '</td><td class="num">' + fmt(tq) + '</td><td class="num">' + fmt(ta) + '</td></tr>';
   });
