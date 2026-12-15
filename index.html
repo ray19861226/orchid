@@ -824,7 +824,7 @@ function renderRecords() {
 
 /* ===================== 庫存：查詢＋直接修改（換盆・死苗・盤點・床位・日期） ===================== */
 var BULK = {}, BULK_DATE = '';
-function newFilter() { return { area: '', stage: '', type: '', all: false, q: '', y: '', ms: {}, ps: {}, o: '', from: '', to: '' }; }
+function newFilter() { return { area: '', stage: '', type: '', all: false, q: '', y: '', ms: {}, ps: {}, zone: '', subs: {}, o: '', from: '', to: '' }; }
 var SF = null;
 /* 庫存用的日期：目前階段的種植／換盆日期；還沒出瓶的用進貨日期 */
 /* 庫存表點標題排序：第一次小到大，再點大到小，第三次回到原本（日期舊到新） */
@@ -897,6 +897,27 @@ function ppAll(on) {
 document.addEventListener('mousedown', function (e) {
   var b = $('ppBox'); if (b && b.style.display !== 'none' && !e.target.closest('#ppBox') && !e.target.closest('#ppBtn')) b.style.display = 'none';
 });
+/* 床位分區：C3-15 → 大區 C、小區 C3 */
+function bedZones(beds) {
+  return String(beds || '').split(/[、,，\s]+/).map(function (t) {
+    var m = t.match(/^([A-Za-z])-?(\d+)/); return m ? { z: m[1].toUpperCase(), sub: m[1].toUpperCase() + Number(m[2]) } : null;
+  }).filter(Boolean);
+}
+function zoneChips(f) {
+  f.subs = f.subs || {};
+  var zc = function (v, t) { return '<span class="chip' + ((f.zone || '') === v ? ' on' : '') + '" onclick="SF.zone=\'' + v + '\';SF.subs={};viewStock()">' + t + '</span>'; };
+  var h = '<div class="chips"><b style="align-self:center;margin-right:4px">床位區</b>' + zc('', '全部') + zc('C', 'C區') + zc('D', 'D區') + zc('E', 'E區') + zc('B', 'B區') + zc('未填', '還沒填床位') + '</div>';
+  if (f.zone && f.zone !== '未填') {
+    var subs = {};
+    STOCK.forEach(function (s) { bedZones(s.b.beds).forEach(function (x) { if (x.z === f.zone) subs[x.sub] = 1; }); });
+    var list = Object.keys(subs).sort(function (a, b) { return num(a.slice(1)) - num(b.slice(1)); });
+    var any = list.some(function (k) { return f.subs[k]; });
+    h += '<div class="chips" style="margin-left:60px"><span class="chip' + (any ? '' : ' on') + '" onclick="SF.subs={};viewStock()">' + f.zone + '區全部</span>' +
+      list.map(function (k) { return '<span class="chip' + (f.subs[k] ? ' on' : '') + '" onclick="SF.subs[\'' + k + '\']=!SF.subs[\'' + k + '\'];viewStock()">' + k + '</span>'; }).join('') +
+      '<span class="hint" style="align-self:center">（小區可以點好幾個）</span></div>';
+  }
+  return h;
+}
 function viewStock() {
   SF = SF || newFilter();
   if (!BULK_DATE) BULK_DATE = rocShow(todayRoc());
@@ -916,7 +937,7 @@ function viewStock() {
     '<div class="chips">' + chip('stage', '', '全部') + chip('stage', '小苗', '小苗') + chip('stage', '中苗', '中苗') + chip('stage', '大苗', '大苗') + chip('stage', '未出瓶', '未出瓶') +
     '　' + chip('area', '', 'K區＋B區') + chip('area', 'K區', 'K區') + chip('area', 'B區', 'B區') + chip('area', 'B4', 'B4') +
     '　' + chip('type', '', '自購＋代工') + chip('type', '自購', '自購') + chip('type', '代工', '代工') +
-    '　' + chip('all', false, '只看有庫存') + chip('all', true, '連賣完的也看') + '</div>' +
+    '　' + chip('all', false, '只看有庫存') + chip('all', true, '連賣完的也看') + '</div>' + zoneChips(f) +
     '<div class="row">' + prodPick(uniq(STOCK.map(function (s) { return s.b.product; }))) +
     dd('o', '客戶（代工）', '全部客戶', uniq(STOCK.map(function (s) { return s.b.owner; }))) +
     '<div><label>年（種植／換盆日期）</label><select onchange="SF.y=this.value;renderStock()"><option value="">全部年份</option>' +
@@ -954,6 +975,7 @@ function stockRows() {
   var f = SF, q = (f.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   var ms = Object.keys(f.ms).filter(function (k) { return f.ms[k]; });
   var pss = Object.keys(f.ps || {}).filter(function (k) { return f.ps[k]; });
+  var subOn = Object.keys(f.subs || {}).filter(function (k) { return f.subs[k]; });
   return STOCK.filter(function (s) {
     if (f.stage && s.stage !== f.stage) return false;
     if (f.type && s.b.type !== f.type) return false;
@@ -965,6 +987,11 @@ function stockRows() {
     if (f.from && num(d[0]) < num(f.from)) return false;
     if (f.to && num(d[0]) > num(f.to)) return false;
     if (pss.length && !f.ps[s.b.product]) return false;
+    if (f.zone) {
+      var zs = bedZones(s.b.beds);
+      if (f.zone === '未填') { if (zs.length) return false; }
+      else if (!zs.some(function (x) { return x.z === f.zone && (!subOn.length || f.subs[x.sub]); })) return false;
+    }
     if (f.o && s.b.owner !== f.o) return false;
     var hay = [s.b.product, s.b.no, s.b.beds, s.b.owner, s.b.vendor, s.spec, rocShow(s.date), s.b.note].join(' ').toLowerCase();
     return q.every(function (w) { return hay.indexOf(w) >= 0; });
