@@ -223,11 +223,15 @@ function calcB4(data, today) {
   if (!start) return out;
   var base = bk.base === undefined ? 37 : num(bk.base), step = bk.step === undefined ? 5 : num(bk.step), max = bk.max === undefined ? 47 : num(bk.max);
   var P = {}, adj = bk.adj || {};
-  var per = function (d) { return P[d] = P[d] || { date: d, in: 0, prods: {}, open: 0, orders: [] }; };
+  var per = function (d) { return P[d] = P[d] || { date: d, in: 0, prods: {}, items: {}, open: 0, orders: [] }; };
+  var item = function (p, prod, repot, q) {   // 同一期裡：品號＋換盆日期 一行
+    var r = rocDate(repot || ''), k = prod + '|' + r;
+    p.items[k] = p.items[k] || { product: prod, repot: r, qty: 0 }; p.items[k].qty += q;
+  };
   (bk.open || []).forEach(function (x) {
     var d = rocDate(x.date); if (!d || !num(x.qty)) return;
     var p = per(d), k = String(x.product || '').trim() || '（期初）';
-    p.in += num(x.qty); p.open += num(x.qty); p.prods[k] = (p.prods[k] || 0) + num(x.qty);
+    p.in += num(x.qty); p.open += num(x.qty); p.prods[k] = (p.prods[k] || 0) + num(x.qty); item(p, k, x.repot, num(x.qty));
   });
   var ok = {}, outNo = {};
   (data.orders || []).forEach(function (o) {
@@ -238,7 +242,7 @@ function calcB4(data, today) {
   });
   (data.lines || []).forEach(function (l) {
     var n = String(l.no), q = num(l.qty);
-    if (ok[n] && q > 0) { var p = per(ok[n]), k = String(l.product || '').trim(); p.in += q; p.prods[k] = (p.prods[k] || 0) + q; }
+    if (ok[n] && q > 0) { var p = per(ok[n]), k = String(l.product || '').trim(); p.in += q; p.prods[k] = (p.prods[k] || 0) + q; item(p, k, l.repotDate, q); }
     if (outNo[n] && q > 0) outNo[n].qty += q;
   });
   out.outs = Object.keys(outNo).map(function (k) { return outNo[k]; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -246,6 +250,7 @@ function calcB4(data, today) {
   var now = today ? rocToDate(today) : new Date();
   out.periods = Object.keys(P).sort().map(function (d) {
     var p = P[d], a = adj[d] || {};
+    p.items = Object.keys(p.items).map(function (k) { return p.items[k]; }).sort(function (x, y) { return x.product.localeCompare(y.product) || (x.repot < y.repot ? -1 : x.repot > y.repot ? 1 : 0); });
     p.nf = num(a.nf); p.loss = num(a.loss); p.note = a.note || '';
     p.out = Math.max(0, Math.min(outLeft, p.in - p.nf - p.loss)); outLeft -= p.out;   // 先進先出
     p.left = p.in - p.nf - p.loss - p.out;

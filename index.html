@@ -294,11 +294,15 @@ function calcB4(data, today) {
   if (!start) return out;
   var base = bk.base === undefined ? 37 : num(bk.base), step = bk.step === undefined ? 5 : num(bk.step), max = bk.max === undefined ? 47 : num(bk.max);
   var P = {}, adj = bk.adj || {};
-  var per = function (d) { return P[d] = P[d] || { date: d, in: 0, prods: {}, open: 0, orders: [] }; };
+  var per = function (d) { return P[d] = P[d] || { date: d, in: 0, prods: {}, items: {}, open: 0, orders: [] }; };
+  var item = function (p, prod, repot, q) {   // 同一期裡：品號＋換盆日期 一行
+    var r = rocDate(repot || ''), k = prod + '|' + r;
+    p.items[k] = p.items[k] || { product: prod, repot: r, qty: 0 }; p.items[k].qty += q;
+  };
   (bk.open || []).forEach(function (x) {
     var d = rocDate(x.date); if (!d || !num(x.qty)) return;
     var p = per(d), k = String(x.product || '').trim() || '（期初）';
-    p.in += num(x.qty); p.open += num(x.qty); p.prods[k] = (p.prods[k] || 0) + num(x.qty);
+    p.in += num(x.qty); p.open += num(x.qty); p.prods[k] = (p.prods[k] || 0) + num(x.qty); item(p, k, x.repot, num(x.qty));
   });
   var ok = {}, outNo = {};
   (data.orders || []).forEach(function (o) {
@@ -309,7 +313,7 @@ function calcB4(data, today) {
   });
   (data.lines || []).forEach(function (l) {
     var n = String(l.no), q = num(l.qty);
-    if (ok[n] && q > 0) { var p = per(ok[n]), k = String(l.product || '').trim(); p.in += q; p.prods[k] = (p.prods[k] || 0) + q; }
+    if (ok[n] && q > 0) { var p = per(ok[n]), k = String(l.product || '').trim(); p.in += q; p.prods[k] = (p.prods[k] || 0) + q; item(p, k, l.repotDate, q); }
     if (outNo[n] && q > 0) outNo[n].qty += q;
   });
   out.outs = Object.keys(outNo).map(function (k) { return outNo[k]; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -317,6 +321,7 @@ function calcB4(data, today) {
   var now = today ? rocToDate(today) : new Date();
   out.periods = Object.keys(P).sort().map(function (d) {
     var p = P[d], a = adj[d] || {};
+    p.items = Object.keys(p.items).map(function (k) { return p.items[k]; }).sort(function (x, y) { return x.product.localeCompare(y.product) || (x.repot < y.repot ? -1 : x.repot > y.repot ? 1 : 0); });
     p.nf = num(a.nf); p.loss = num(a.loss); p.note = a.note || '';
     p.out = Math.max(0, Math.min(outLeft, p.in - p.nf - p.loss)); outLeft -= p.out;   // 先進先出
     p.left = p.in - p.nf - p.loss - p.out;
@@ -463,48 +468,53 @@ function tile(view, ic, t, sub, main) {
 var B4E = null;   // 還沒存的未來梗／損耗：{日期:{nf,loss}}
 function b4Data() { return calcB4(DATA, todayRoc()); }
 function viewB4() {
-  var r = b4Data(), bk = DATA.b4 || {};
+  var r = b4Data();
   B4E = B4E || {};
   if (!r.on) { viewB4Setup(); return; }
   var T = r.tot, pct = function (a, b) { return b ? (Math.round(a / b * 1000) / 10) + '%' : '—'; };
   var V = function (d, k, v) { var e = B4E[d]; return e && e[k] !== undefined ? e[k] : (v ? v : ''); };
+  var box = function (label, inner, w) { return '<div class="b4f"><span class="b4l">' + label + '</span><span class="b4v" style="min-width:' + (w || 110) + 'px">' + inner + '</span></div>'; };
   var inp = function (d, k, v) {
-    return '<input data-d="' + esc(d) + '" data-k="' + k + '" inputmode="numeric" style="width:96px;padding:6px 8px;font-size:17px;text-align:right" value="' + esc(V(d, k, v)) + '" oninput="b4Edit(this)">';
+    return '<input data-d="' + esc(d) + '" data-k="' + k + '" inputmode="numeric" class="b4in" value="' + esc(V(d, k, v)) + '" oninput="b4Edit(this)" placeholder="打數量">';
   };
-  var rows = r.periods.slice().reverse().map(function (p) {
-    var pr = Object.keys(p.prods).sort().map(function (k) { return '<div style="display:flex;justify-content:space-between;gap:14px"><span>' + esc(k) + '</span><span>' + fmt(p.prods[k]) + '</span></div>'; }).join('');
-    return '<tr' + (p.left <= 0 ? ' style="color:#888"' : '') + '><td style="white-space:nowrap"><b>' + esc(rocShow(p.date)) + '</b>' + (p.open ? '<div class="hint" style="font-size:12px">期初</div>' : '') +
-      (p.orders.length ? '<div class="hint" style="font-size:12px">' + p.orders.map(esc).join('、') + '</div>' : '') + '</td>' +
-      '<td class="num"><b>' + fmt(p.in) + '</b></td><td style="min-width:150px;font-size:15px">' + pr + '</td>' +
-      '<td>' + inp(p.date, 'nf', p.nf) + '</td><td class="num">' + pct(p.nf, p.in) + '</td>' +
-      '<td>' + inp(p.date, 'loss', p.loss) + '</td>' +
-      '<td class="num">' + fmt(p.out) + '</td><td class="num"><b>' + fmt(p.left) + '</b></td>' +
-      '<td class="num">' + p.months + ' 個月<div class="hint" style="font-size:12px">每株 ' + p.unit + '</div></td><td class="num">' + fmt(p.value) + '</td></tr>';
+  var cards = r.periods.slice().reverse().map(function (p) {
+    var items = p.items.map(function (it) {
+      return '<div class="b4row">' + box('品號', '<b>' + esc(it.product) + '</b>', 130) + box('換盆日期', esc(rocShow(it.repot)) || '<span class="hint">—</span>', 120) + box('數量', fmt(it.qty), 90) + '</div>';
+    }).join('');
+    return '<div class="card b4card"' + (p.left <= 0 ? ' style="opacity:.6"' : '') + '>' +
+      '<div class="b4head">進 B4 日期<b>' + esc(rocShow(p.date)) + '</b>' + (p.open ? '<span class="tag">期初</span>' : '') +
+      (p.orders.length ? '<span class="hint" style="font-size:13px">出貨單 ' + p.orders.map(esc).join('、') + '</span>' : '') + '</div>' +
+      '<div class="b4row b4main">' + box('數量', '<b>' + fmt(p.in) + '</b>', 110) + box('未來梗', inp(p.date, 'nf', p.nf), 120) + box('未來梗率', '<b id="b4r' + esc(p.date.replace(/\./g, '')) + '">' + pct(num(V(p.date, 'nf', p.nf)), p.in) + '</b>', 80) + '</div>' +
+      items +
+      '<div class="b4foot hint">損耗 ' + inp(p.date, 'loss', p.loss).replace('class="b4in"', 'class="b4in sm"') +
+      '　已出 L區 ' + fmt(p.out) + '　剩餘 <b style="color:var(--g)">' + fmt(p.left) + '</b>　在 B4 ' + p.months + ' 個月，每株 ' + p.unit + '，價值 ' + fmt(p.value) + '</div></div>';
   }).join('');
   var dirty = Object.keys(B4E).length;
-  $('app').innerHTML = '<h2>B4 催梗</h2>' +
+  $('app').innerHTML = '<style>' +
+    '.b4card{padding:14px 18px;margin:12px 0}.b4head{display:flex;gap:12px;align-items:center;font-size:17px;margin-bottom:10px}.b4head b{border:2px solid var(--g);border-radius:8px;padding:4px 12px;font-size:20px}' +
+    '.b4row{display:flex;flex-wrap:wrap;gap:10px 28px;padding:6px 0;border-top:1px dashed var(--line)}.b4main{border-top:0;font-size:19px}' +
+    '.b4f{display:flex;align-items:center;gap:8px}.b4l{color:#555}.b4v{border:1px solid var(--line);border-radius:8px;padding:5px 10px;text-align:right;background:#fff}' +
+    '.b4in{width:110px;padding:4px 8px;font-size:18px;text-align:right;border:0;outline:0}.b4in.sm{width:80px;font-size:15px;border:1px solid var(--line);border-radius:6px}' +
+    '.b4foot{margin-top:8px;font-size:14px}.b4tot{position:sticky;bottom:0;background:#e8f0e0;border:2px solid var(--g);border-radius:12px;padding:12px 18px;display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:18px;z-index:3}.b4tot b{font-size:22px;color:var(--g)}' +
+    '</style><h2>B4 催梗</h2>' +
     '<p class="hint" style="margin-top:-6px">從 ' + esc(rocShow(r.start)) + ' 起算。進 B4＝開給「B4」的出貨單（同一天算一期）；出 L區＝開給「L區-B4」的出貨單，從最早的一期開始扣。B4 的苗算在 B區庫存裡。</p>' +
-    '<div class="sum">' +
-    '<div>進 B4<b>' + fmt(T.in) + '</b></div>' +
-    '<div>未來梗<b>' + fmt(T.nf) + '</b><small style="display:block;font-size:13px">未來梗率 ' + pct(T.nf, T.in) + '</small></div>' +
-    '<div>損耗<b>' + fmt(T.loss) + '</b></div>' +
-    '<div>出 L區<b>' + fmt(T.out) + '</b><small style="display:block;font-size:13px">' + r.outs.length + ' 張單</small></div>' +
-    '<div>剩餘<b style="color:var(--g)">' + fmt(T.left) + '</b></div></div>' +
     (T.over ? '<div class="card" style="background:#fdecea;border-color:#e0a0a0">⚠ 出 L區比帳上多了 <b>' + fmt(T.over) + '</b> 株：可能是期初沒打齊，或未來梗／損耗打太多，請檢查。</div>' : '') +
-    '<div class="gridwrap" style="max-height:none"><table class="list"><tr><th>進 B4 日期</th><th class="num">進 B4 總量</th><th>品號</th><th>未來梗</th><th class="num">未來梗率</th><th>損耗</th><th class="num">已出 L區</th><th class="num">剩餘</th><th class="num">在 B4 幾個月</th><th class="num">價值</th></tr>' +
-    (rows || '<tr><td colspan="10" class="hint">還沒有進 B4 的資料</td></tr>') +
-    '<tr style="background:#e8f0e0;font-weight:bold"><td>合計</td><td class="num">' + fmt(T.in) + '</td><td></td><td class="num">' + fmt(T.nf) + '</td><td class="num">' + pct(T.nf, T.in) + '</td><td class="num">' + fmt(T.loss) + '</td><td class="num">' + fmt(T.out - T.over) + '</td><td class="num">' + fmt(T.left) + '</td><td></td><td class="num">' + fmt(T.value) + '</td></tr></table></div>' +
-    '<div class="bar" style="margin-top:12px"><button class="btn pri big" ' + (dirty ? '' : 'disabled ') + 'onclick="saveB4()">💾 儲存未來梗／損耗' + (dirty ? '（改了 ' + dirty + ' 期）' : '') + '</button>' +
+    (cards || '<p class="hint">還沒有進 B4 的資料</p>') +
+    '<div class="bar" style="margin:12px 0"><button id="b4save" class="btn pri big" ' + (dirty ? '' : 'disabled ') + 'onclick="saveB4()">💾 儲存未來梗／損耗' + (dirty ? '（改了 ' + dirty + ' 期）' : '') + '</button>' +
     '<button class="btn" onclick="viewB4Setup()">起算日、期初</button></div>' +
-    '<h3 style="margin-top:22px">出 L區的單（只看總量）</h3>' +
+    '<h3 style="margin-top:18px">出 L區的單（只看總量）</h3>' +
     (r.outs.length ? '<table class="list"><tr><th>日期</th><th>單號</th><th class="num">數量</th></tr>' + r.outs.slice().reverse().map(function (o) {
       return '<tr class="click" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.no) + '</td><td class="num">' + fmt(o.qty) + '</td></tr>';
-    }).join('') + '</table>' : '<p class="hint">還沒有。開出貨單時客戶選「L區-B4」，品名打 V3、數量、單價 47 就好。</p>');
+    }).join('') + '</table>' : '<p class="hint">還沒有。開出貨單時客戶選「L區-B4」，品名打 V3、數量、單價 47 就好。</p>') +
+    '<div class="b4tot" style="margin-top:16px"><span style="font-weight:bold">總數</span>' +
+    '<span>進 B4 <b>' + fmt(T.in) + '</b></span><span>未來梗 <b>' + fmt(T.nf) + '</b>（' + pct(T.nf, T.in) + '）</span><span>損耗 <b>' + fmt(T.loss) + '</b></span>' +
+    '<span>出 L區 <b>' + fmt(T.out) + '</b></span><span>剩餘 <b>' + fmt(T.left) + '</b></span><span>價值 <b>' + fmt(T.value) + '</b></span></div>';
 }
 function b4Edit(el) {
   var d = el.getAttribute('data-d'), k = el.getAttribute('data-k');
   B4E[d] = B4E[d] || {}; B4E[d][k] = el.value;
-  var b = document.querySelector('.bar .btn.pri'); if (b) { b.disabled = false; b.textContent = '💾 儲存未來梗／損耗（改了 ' + Object.keys(B4E).length + ' 期）'; }
+  if (k === 'nf') { var p = b4Data().periods.filter(function (x) { return x.date === d; })[0], t = $('b4r' + d.replace(/\./g, '')); if (p && t) t.textContent = p.in ? (Math.round(num(el.value) / p.in * 1000) / 10) + '%' : '—'; }
+  var b = $('b4save'); if (b) { b.disabled = false; b.textContent = '💾 儲存未來梗／損耗（改了 ' + Object.keys(B4E).length + ' 期）'; }
 }
 function saveB4() {
   var bk = DATA.b4 || {}, adj = {};
@@ -517,23 +527,24 @@ function saveB4() {
 var B4S = null;
 function viewB4Setup() {
   var bk = DATA.b4 || {};
-  B4S = { start: rocShow(bk.start || '') , open: (bk.open || []).map(function (x) { return { date: rocShow(x.date), product: x.product, qty: x.qty }; }) };
-  if (!B4S.open.length) B4S.open.push({ date: '', product: '', qty: '' });
+  B4S = { start: rocShow(bk.start || '') , open: (bk.open || []).map(function (x) { return { date: rocShow(x.date), product: x.product, repot: rocShow(x.repot || ''), qty: x.qty }; }) };
+  if (!B4S.open.length) B4S.open.push({ date: '', product: '', repot: '', qty: '' });
   renderB4Setup();
 }
 function renderB4Setup() {
   var S = B4S;
   $('app').innerHTML = '<h2>B4 起算日、期初</h2><div class="card">' +
-    '<p>正式上線那天，把 B4 裡<b>已經有的苗</b>打在下面：每一期（進 B4 的日期）一行，可以分品號（同一個日期打好幾行），也可以只打總量（品號空白）。起算日之後開給 B4／L區-B4 的出貨單，系統自動算。</p>' +
+    '<p>正式上線那天，把 B4 裡<b>已經有的苗</b>打在下面：每一期（進 B4 的日期）一行，可以分品號、換盆日期（同一個日期打好幾行），也可以只打總量（品號空白）。起算日之後開給 B4／L區-B4 的出貨單，系統自動算。</p>' +
     '<label>起算日</label><input id="b4start" style="max-width:220px" value="' + esc(S.start) + '" placeholder="例：115/12/20" oninput="B4S.start=this.value" onblur="this.value=rocShow(this.value);B4S.start=this.value">' +
-    '<table class="list" style="margin-top:14px"><tr><th>進 B4 日期</th><th>品號（可空白）</th><th class="num">數量</th><th></th></tr>' +
+    '<table class="list" style="margin-top:14px"><tr><th>進 B4 日期</th><th>品號（可空白）</th><th>換盆日期（可空白）</th><th class="num">數量</th><th></th></tr>' +
     S.open.map(function (x, i) {
       return '<tr><td><input style="width:150px" value="' + esc(x.date) + '" oninput="B4S.open[' + i + '].date=this.value" onblur="this.value=rocShow(this.value);B4S.open[' + i + '].date=this.value"></td>' +
         '<td><input style="width:160px" value="' + esc(x.product) + '" list="dl_b4p" oninput="B4S.open[' + i + '].product=this.value"></td>' +
+        '<td><input style="width:150px" value="' + esc(x.repot || '') + '" oninput="B4S.open[' + i + '].repot=this.value" onblur="this.value=rocShow(this.value);B4S.open[' + i + '].repot=this.value"></td>' +
         '<td><input style="width:120px;text-align:right" inputmode="numeric" value="' + esc(x.qty) + '" oninput="B4S.open[' + i + '].qty=this.value"></td>' +
         '<td><button class="btn small" onclick="B4S.open.splice(' + i + ',1);renderB4Setup()">刪</button></td></tr>';
     }).join('') + '</table><datalist id="dl_b4p">' + uniq(DATA.batches.map(function (b) { return b.product; })).map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') + '</datalist>' +
-    '<button class="btn small" style="margin-top:8px" onclick="B4S.open.push({date:(B4S.open[B4S.open.length-1]||{}).date||\'\',product:\'\',qty:\'\'});renderB4Setup()">＋ 加一行</button>' +
+    '<button class="btn small" style="margin-top:8px" onclick="B4S.open.push({date:(B4S.open[B4S.open.length-1]||{}).date||\'\',product:\'\',repot:\'\',qty:\'\'});renderB4Setup()">＋ 加一行</button>' +
     '<p class="hint">期初合計 ' + fmt(S.open.reduce(function (a, x) { return a + num(x.qty); }, 0)) + ' 株</p></div>' +
     '<div class="bar"><button class="btn pri big" onclick="saveB4Setup()">💾 儲存</button>' + ((DATA.b4 || {}).start ? '<button class="btn" onclick="go(\'b4\')">取消</button>' : '<button class="btn" onclick="go(\'home\')">取消</button>') + '</div>';
 }
