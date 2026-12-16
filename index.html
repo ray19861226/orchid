@@ -480,25 +480,41 @@ function viewB4() {
   var V = function (d, k, v) { var e = B4E[d]; return e && e[k] !== undefined ? e[k] : (v ? v : ''); };
   var inp = function (d, k, v) { return '<input data-d="' + esc(d) + '" data-k="' + k + '" inputmode="numeric" class="b4in" value="' + esc(V(d, k, v)) + '" oninput="b4Edit(this)">'; };
   var body = r.periods.slice().reverse().map(function (p) {
-    return '<tr class="b4p"><td><b>' + esc(rocShow(p.date)) + '</b></td><td></td><td class="num"><b>' + fmt(p.in) + '</b></td>' +
+    var id = p.date.replace(/\./g, ''), op = !!B4OPEN[p.date];
+    return '<tr class="b4p"><td><b>' + esc(rocShow(p.date)) + '</b> <span class="b4tg" onclick="b4Toggle(\'' + esc(p.date) + '\')">' + (op ? '▾ 收起' : '▸ ' + p.items.length + ' 個品號') + '</span></td><td></td><td class="num"><b>' + fmt(p.in) + '</b></td>' +
       '<td>' + inp(p.date, 'nf', p.nf) + '</td><td class="num" id="b4r' + esc(p.date.replace(/\./g, '')) + '">' + pct(num(V(p.date, 'nf', p.nf)), p.in) + '</td><td>' + inp(p.date, 'loss', p.loss) + '</td></tr>' +
       p.items.map(function (it) {
-        return '<tr class="b4i"><td>' + esc(it.product) + '</td><td>' + esc(rocShow(it.repot)) + '</td><td class="num">' + fmt(it.qty) + '</td><td></td><td></td><td></td></tr>';
+        return '<tr class="b4i b4i' + id + '"' + (op ? '' : ' style="display:none"') + '><td>' + esc(it.product) + '</td><td>' + esc(rocShow(it.repot)) + '</td><td class="num">' + fmt(it.qty) + '</td><td></td><td></td><td></td></tr>';
       }).join('');
   }).join('');
   var dirty = Object.keys(B4E).length;
   $('app').innerHTML = '<style>' +
     'table.b4t{width:100%;border-collapse:collapse;font-size:18px}table.b4t th{text-align:left;padding:8px 10px;border-bottom:2px solid var(--g);font-weight:normal;color:#555}table.b4t th.num{text-align:right}' +
     'table.b4t td{padding:5px 10px}tr.b4p td{border-top:1px solid var(--line);padding-top:12px}tr.b4i td{color:#666;font-size:15px;padding-top:2px;padding-bottom:2px}tr.b4i td:first-child{padding-left:28px}' +
+    '.b4tg{font-size:14px;color:var(--g);cursor:pointer;margin-left:8px;white-space:nowrap;user-select:none}' +
     '.b4in{width:100px;padding:4px 8px;font-size:17px;text-align:right}' +
     '.b4tot{position:sticky;bottom:0;background:#e8f0e0;border-top:2px solid var(--g);padding:12px 16px;display:flex;flex-wrap:wrap;gap:6px 28px;font-size:18px;margin-top:14px}.b4tot b{font-size:21px;color:var(--g)}' +
-    '</style><h2 style="display:flex;align-items:center;gap:12px">B4 催梗<button class="btn small" onclick="viewB4Setup()">起算日、期初</button></h2>' +
+    '</style><h2 style="display:flex;align-items:center;gap:12px">B4 催梗<button class="btn small" onclick="viewB4Setup()">起算日、期初</button>' +
+    '<button class="btn small" onclick="b4ToggleAll()">' + (r.periods.length && r.periods.every(function (p) { return B4OPEN[p.date]; }) ? '品號全部收起' : '品號全部展開') + '</button></h2>' +
     (r.preview ? '<p style="background:#fff7df;padding:8px 12px;border-radius:8px">⚠ 預覽（還沒設定起算日，不能存）</p>' : '') +
     (T.over ? '<p style="background:#fdecea;padding:8px 12px;border-radius:8px">⚠ 出 L區比帳上多了 ' + fmt(T.over) + ' 株，請檢查期初、未來梗、損耗</p>' : '') +
     '<table class="b4t"><tr><th>進 B4 日期／品號</th><th>換盆日期</th><th class="num">數量</th><th>未來梗</th><th class="num">未來梗率</th><th>損耗</th></tr>' + body + '</table>' +
     '<div class="bar" style="margin:14px 0"><button id="b4save" class="btn pri big" ' + (dirty && !r.preview ? '' : 'disabled ') + 'onclick="saveB4()">💾 儲存' + (dirty ? '（改了 ' + dirty + ' 期）' : '') + '</button></div>' +
     '<div class="b4tot"><span>進 B4 <b>' + fmt(T.in) + '</b></span><span>未來梗 <b>' + fmt(T.nf) + '</b> ' + pct(T.nf, T.in) + '</span><span>損耗 <b>' + fmt(T.loss) + '</b></span>' +
     '<span>出 L區 <b>' + fmt(T.out) + '</b></span><span>剩餘 <b>' + fmt(T.left) + '</b></span></div>';
+}
+var B4OPEN = {};
+function b4Toggle(d) {   // 只切換顯示，打到一半的未來梗、損耗不會不見
+  B4OPEN[d] = !B4OPEN[d];
+  var id = d.replace(/\./g, '');
+  [].forEach.call(document.querySelectorAll('.b4i' + id), function (tr) { tr.style.display = B4OPEN[d] ? '' : 'none'; });
+  var p = (B4LAST || b4Data()).periods.filter(function (x) { return x.date === d; })[0];
+  [].forEach.call(document.querySelectorAll('.b4tg'), function (t) { if (t.getAttribute('onclick').indexOf(d) >= 0) t.textContent = B4OPEN[d] ? '▾ 收起' : '▸ ' + (p ? p.items.length : '') + ' 個品號'; });
+}
+function b4ToggleAll() {
+  var ps = (B4LAST || b4Data()).periods, open = !ps.every(function (p) { return B4OPEN[p.date]; });
+  ps.forEach(function (p) { B4OPEN[p.date] = open; });
+  viewB4();
 }
 function b4Edit(el) {
   var d = el.getAttribute('data-d'), k = el.getAttribute('data-k');
