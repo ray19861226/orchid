@@ -486,13 +486,12 @@ function viewB4() {
     var items = p.items.map(function (it) {
       return '<div class="b4row">' + box('品號', '<b>' + esc(it.product) + '</b>', 130) + box('換盆日期', esc(rocShow(it.repot)) || '<span class="hint">—</span>', 120) + box('數量', fmt(it.qty), 90) + '</div>';
     }).join('');
-    return '<div class="card b4card"' + (p.left <= 0 ? ' style="opacity:.6"' : '') + '>' +
+    return '<div class="card b4card">' +
       '<div class="b4head">進 B4 日期<b>' + esc(rocShow(p.date)) + '</b>' + (p.open ? '<span class="tag">期初</span>' : '') +
       (p.orders.length ? '<span class="hint" style="font-size:13px">出貨單 ' + p.orders.map(esc).join('、') + '</span>' : '') + '</div>' +
       '<div class="b4row b4main">' + box('數量', '<b>' + fmt(p.in) + '</b>', 110) + box('未來梗', inp(p.date, 'nf', p.nf), 120) + box('未來梗率', '<b id="b4r' + esc(p.date.replace(/\./g, '')) + '">' + pct(num(V(p.date, 'nf', p.nf)), p.in) + '</b>', 80) + '</div>' +
       items +
-      '<div class="b4foot hint">損耗 ' + inp(p.date, 'loss', p.loss).replace('class="b4in"', 'class="b4in sm"') +
-      '　已出 L區 ' + fmt(p.out) + '　剩餘 <b style="color:var(--g)">' + fmt(p.left) + '</b>　在 B4 ' + p.months + ' 個月，每株 ' + p.unit + '，價值 ' + fmt(p.value) + '</div></div>';
+      '<div class="b4foot hint">損耗 ' + inp(p.date, 'loss', p.loss).replace('class="b4in"', 'class="b4in sm"') + '</div></div>';   // 出 L區只在最下面總數算
   }).join('');
   var dirty = Object.keys(B4E).length;
   $('app').innerHTML = '<style>' +
@@ -503,7 +502,7 @@ function viewB4() {
     '.b4foot{margin-top:8px;font-size:14px}.b4tot{position:sticky;bottom:0;background:#e8f0e0;border:2px solid var(--g);border-radius:12px;padding:12px 18px;display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:18px;z-index:3}.b4tot b{font-size:22px;color:var(--g)}' +
     '</style><h2>B4 催梗</h2>' +
     (r.preview ? '<div class="card" style="background:#fff7df;border-color:#e6c870">⚠ <b>還沒設定起算日，下面是預覽：</b>用最近 4 個月開給 B4 的舊單排出來給你看版面，未來梗可以先打打看但<b>不能存</b>。正式上線時按「起算日、期初」打 B4 現有的苗，才開始正式算。</div>' : '') +
-    '<p class="hint" style="margin-top:-6px">從 ' + esc(rocShow(r.start)) + ' 起算。進 B4＝開給「B4」的出貨單（同一天算一期）；出 L區＝開給「L區-B4」的出貨單，從最早的一期開始扣。B4 的苗算在 B區庫存裡。</p>' +
+    '<p class="hint" style="margin-top:-6px">從 ' + esc(rocShow(r.start)) + ' 起算。進 B4＝開給「B4」的出貨單（同一天算一期）；出 L區＝開給「L區-B4」的出貨單，只在最下面的總數扣。B4 的苗算在 B區庫存裡。</p>' +
     (T.over ? '<div class="card" style="background:#fdecea;border-color:#e0a0a0">⚠ 出 L區比帳上多了 <b>' + fmt(T.over) + '</b> 株：可能是期初沒打齊，或未來梗／損耗打太多，請檢查。</div>' : '') +
     (cards || '<p class="hint">還沒有進 B4 的資料</p>') +
     '<div class="bar" style="margin:12px 0"><button id="b4save" class="btn pri big" ' + (dirty && !r.preview ? '' : 'disabled ') + 'onclick="saveB4()">💾 儲存未來梗／損耗' + (dirty ? '（改了 ' + dirty + ' 期）' : '') + '</button>' +
