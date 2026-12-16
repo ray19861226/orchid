@@ -95,7 +95,8 @@
   table.gridnav tr > :first-child { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 var(--line); }
   table.gridnav tr:first-child > :first-child { z-index: 4; }
   /* 表格自己捲動：往下捲時，標題列固定在上面 */
-  .gridwrap { overflow: auto; max-height: calc(var(--vh, 100vh) - 150px); border-bottom: 1px solid var(--line); }
+  #selFoot td { position: sticky; bottom: 0; z-index: 2; background: #e8f0e0; border-top: 2px solid var(--g); }
+  .gridwrap { overflow: auto; max-height: calc(var(--vh, 100vh) - 240px); border-bottom: 1px solid var(--line); }
   table.gridnav tr.sel > td, table.gridnav tr.sel > td:first-child { background: #e8f0fb !important; }
   table.gridnav th { position: sticky; top: 0; z-index: 3; background: var(--g2); }
   .form .lab { display: inline-block; width: 4.8em; text-align: justify; text-align-last: justify; white-space: nowrap; }
@@ -1108,7 +1109,7 @@ function renderStock() {
         '<td>' + (notOut ? '' : I(no, 'dead', 76, V(x, 'dead', ''), 'n')) + '</td>' +
         '<td style="white-space:normal">' + noteBox(no, V(x, 'note', b.note || '')) + '</td>' +
         '<td id="bkres' + esc(no) + '" style="white-space:normal;min-width:120px">' + bulkResult(s) + '</td></tr>';
-    }).join('') + '</table></div>' + (rows.length > 400 ? '<p class="hint">只顯示前 400 批，請用上面的條件縮小範圍。</p>' : rows.length ? '' : '<p class="hint">沒有符合的批次</p>');
+    }).join('') + '<tr id="selFoot" style="display:none"></tr></table></div>' + (rows.length > 400 ? '<p class="hint">只顯示前 400 批，請用上面的條件縮小範圍。</p>' : rows.length ? '' : '<p class="hint">沒有符合的批次</p>');
   [].forEach.call(document.querySelectorAll('#s_list .bedbox'), autoH);   // 床位、備註都會自動長高
   fitGrid();
   var shown = {}; rows.slice(0, 400).forEach(function (x) { shown[x.b.no] = 1; });
@@ -1163,7 +1164,32 @@ function selSumHtml() {
   var parts = Object.keys(t).filter(function (k) { return t[k]; }).map(function (k) { return k + ' ' + fmt(t[k]); });
   return '剩餘數量合計 <b style="font-size:22px;color:var(--g)">' + fmt(all) + '</b> 株' + (parts.length > 1 ? '（' + parts.join('、') + '）' : '') + (notOut ? '，另有 ' + notOut + ' 批未出瓶' : '');
 }
-function selSumUpdate() { var e = $('selSum'); if (e) e.innerHTML = selSumHtml(); }
+function selSumUpdate() { var e = $('selSum'); if (e) e.innerHTML = selSumHtml(); selFootUpdate(); }
+/* 勾起來的批次，每個數字欄位各自加總，顯示在表格最下面一列（照畫面上格子裡的數字算，改了還沒存的也算） */
+var SEL_COLS = [[3, ['actual']], [5, ['sQty', 'oQ']], [7, ['sRepot', 'qM']], [9, ['mRepot', 'qL']], [11, ['dead']]];
+function selFootUpdate() {
+  var f = $('selFoot'); if (!f) return;
+  var nos = selNos();
+  if (!nos.length) { f.style.display = 'none'; f.innerHTML = ''; return; }
+  var sum = {}, cnt = {};
+  nos.forEach(function (no) {
+    var tr = $('bkr' + no); if (!tr) return;
+    SEL_COLS.forEach(function (c) {
+      c[1].forEach(function (k) {
+        var el = tr.querySelector('input[data-k="' + k + '"]');
+        if (!el || String(el.value).trim() === '') return;
+        sum[c[0]] = (sum[c[0]] || 0) + num(el.value); cnt[c[0]] = (cnt[c[0]] || 0) + 1;
+      });
+    });
+  });
+  var h = '';
+  for (var i = 0; i < 14; i++) {
+    if (i === 0) h += '<td style="white-space:nowrap"><b>勾選 ' + nos.length + ' 批合計</b></td>';
+    else if (cnt[i]) h += '<td class="num" style="white-space:nowrap"><b style="font-size:19px;color:var(--g)">' + fmt(sum[i]) + '</b><div class="hint" style="font-size:12px">' + cnt[i] + ' 格</div></td>';
+    else h += '<td></td>';
+  }
+  f.innerHTML = h; f.style.display = '';
+}
 function selNos() { return Object.keys(SEL).filter(function (k) { return SEL[k]; }); }
 function selRefresh() {
   [].forEach.call(document.querySelectorAll('#s_list .selbox'), function (c) { c.checked = !!SEL[c.getAttribute('data-no')]; var tr = $('bkr' + c.getAttribute('data-no')); if (tr) tr.classList.toggle('sel', c.checked); });
@@ -1181,6 +1207,7 @@ function selRefresh() {
       '<button class="btn small" onclick="SEL={};selRefresh()">取消勾選</button>' : '';
   }
   if (bar) bar.style.display = n ? '' : 'none';
+  selFootUpdate();
 }
 function selDrop(v) {
   if (!v) return;
@@ -1199,7 +1226,7 @@ function selClick(e, el) {
   SEL_LAST = i; selRefresh();
 }
 function bulkSet(no, k, v, noCopy) {
-  if (!noCopy && (k === 'actual' || k === 'dead')) setTimeout(selSumUpdate, 0);
+  if (!noCopy && /^(actual|dead|sQty|oQ|sRepot|qM|mRepot|qL)$/.test(k)) setTimeout(selSumUpdate, 0);
   if (!noCopy && SEL[no]) selNos().forEach(function (o) {
     if (o === no) return;
     var tr = $('bkr' + o), el = tr && tr.querySelector('[data-k="' + k + '"]');
