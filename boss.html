@@ -203,11 +203,62 @@ function calcValue(stock, prices, today, fix) {
   t.total = t.self + t.toll;
   return { rows: rows, total: t };
 }
+function addB4Value(t, b4) {
+  if (!b4 || !b4.on) return t;
+  var v = b4.tot.value, q = Math.max(b4.tot.left, 0);
+  t.b4 = v; t.b4Qty = q;
+  t.self += v; t.selfQty += q; t.total += v;
+  t.area['B區'].value += v; t.area['B區'].qty += q;
+  return t;
+}
 function areaOf(b) {
   if (b && /^[KB]區$/.test(String(b.area || ''))) return b.area;   // 從 K區轉過去、床位還沒填的，直接記著是 B區
   return String(b && b.beds || '').split(/[、,，\s]+/).some(function (x) { return /^B/i.test(x); }) ? 'B區' : 'K區';
 }
 function isBOrder(o) { return /^B/i.test(String(o && o.area || '').trim()) || /^B/i.test(String(o && o.no || '')); }
+function isB4Cust(c) { return /^B-?4/i.test(String(c || '').trim()); }
+function isB4OutCust(c) { return /^L區?-?B-?4$/i.test(String(c || '').replace(/\s/g, '')); }
+function calcB4(data, today) {
+  var bk = data.b4 || {}, start = rocDate(bk.start || ''), out = { on: !!start, start: start, periods: [], outs: [], tot: { in: 0, nf: 0, loss: 0, out: 0, left: 0, value: 0, over: 0 } };
+  if (!start) return out;
+  var base = bk.base === undefined ? 37 : num(bk.base), step = bk.step === undefined ? 5 : num(bk.step), max = bk.max === undefined ? 47 : num(bk.max);
+  var P = {}, adj = bk.adj || {};
+  var per = function (d) { return P[d] = P[d] || { date: d, in: 0, prods: {}, open: 0, orders: [] }; };
+  (bk.open || []).forEach(function (x) {
+    var d = rocDate(x.date); if (!d || !num(x.qty)) return;
+    var p = per(d), k = String(x.product || '').trim() || '（期初）';
+    p.in += num(x.qty); p.open += num(x.qty); p.prods[k] = (p.prods[k] || 0) + num(x.qty);
+  });
+  var ok = {}, outNo = {};
+  (data.orders || []).forEach(function (o) {
+    var d = rocDate(o.date);
+    if (o.void === '是' || o.deduct === '否' || !d || d < start) return;
+    if (isB4Cust(o.customer)) { ok[String(o.no)] = d; per(d).orders.push(String(o.no)); }
+    else if (isB4OutCust(o.customer)) outNo[String(o.no)] = { no: String(o.no), date: d, qty: 0 };
+  });
+  (data.lines || []).forEach(function (l) {
+    var n = String(l.no), q = num(l.qty);
+    if (ok[n] && q > 0) { var p = per(ok[n]), k = String(l.product || '').trim(); p.in += q; p.prods[k] = (p.prods[k] || 0) + q; }
+    if (outNo[n] && q > 0) outNo[n].qty += q;
+  });
+  out.outs = Object.keys(outNo).map(function (k) { return outNo[k]; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  var outLeft = 0; out.outs.forEach(function (o) { outLeft += o.qty; out.tot.out += o.qty; });
+  var now = today ? rocToDate(today) : new Date();
+  out.periods = Object.keys(P).sort().map(function (d) {
+    var p = P[d], a = adj[d] || {};
+    p.nf = num(a.nf); p.loss = num(a.loss); p.note = a.note || '';
+    p.out = Math.max(0, Math.min(outLeft, p.in - p.nf - p.loss)); outLeft -= p.out;   // 先進先出
+    p.left = p.in - p.nf - p.loss - p.out;
+    p.nfRate = p.in ? p.nf / p.in : 0;
+    var dt = rocToDate(d); p.months = dt ? fullMonths(dt, now) : 0;
+    p.unit = Math.min(max, base + step * p.months);
+    p.value = Math.max(p.left, 0) * p.unit;
+    ['in', 'nf', 'loss', 'left', 'value'].forEach(function (k) { out.tot[k] += p[k]; });
+    return p;
+  });
+  out.tot.over = outLeft;   // 出 L區比帳上多出來的（期初沒打齊、或未來梗打太多）
+  return out;
+}
 var API_URL = window.API_URL || '';
 var PW = localStorage.getItem('orchidBossPw') || '', B = null, VAL = null, TAB = 'list';
 function $(id) { return document.getElementById(id); }
@@ -253,7 +304,10 @@ function setB(j) {
   B = JSON.parse(j);
   B.stock = calcStock(B.d);
   VAL = calcValue(B.stock, B.prices, B.today, B.fix);
+  B4 = calcB4(B.d, B.today);
+  addB4Value(VAL.total, B4);   // B4 催梗：進去 37，每滿一個月 +5，最多 47，算在 B區、自購
 }
+var B4 = null;
 
 /* ---------- 畫面 ---------- */
 /* 水草、農藥：只打總金額，打完離開格子就存 */
@@ -275,7 +329,8 @@ function render() {
     '<div class="main">庫存總值<b>$ ' + fmt(t.total + mat.moss + mat.pest) + '</b><small>' + esc(rocShow(B.today)) + ' 現在（苗＋水草＋農藥）</small></div>' +
     '<div>苗市價<b>$ ' + fmt(t.total) + '</b><small>' + '有定價的 ' + fmt(t.selfQty + t.tollQty) + ' 株</small></div>' +
     matBox('moss', '水草庫存') + matBox('pest', '農藥庫存') +
-    ['K區', 'B區'].map(function (a) { var x = t.area[a]; return '<div>' + a + '<b>$ ' + fmt(x.value) + '</b><small>' + fmt(x.qty) + ' 株（' + (a === 'B區' ? '床位 B 開頭' : '其他床位') + '）</small></div>'; }).join('') +
+    ['K區', 'B區'].map(function (a) { var x = t.area[a]; return '<div>' + a + '<b>$ ' + fmt(x.value) + '</b><small>' + fmt(x.qty) + ' 株（' + (a === 'B區' ? '床位 B 開頭' + (t.b4 ? '，含 B4' : '') : '其他床位') + '）</small></div>'; }).join('') +
+    (B4 && B4.on ? '<div>B4 催梗<b>$ ' + fmt(t.b4 || 0) + '</b><small>' + fmt(t.b4Qty || 0) + ' 株（37 起，每月 +5，最多 47；已算在 B區）</small></div>' : '') +
     '<div>自購<b>$ ' + fmt(t.self) + '</b><small>' + fmt(t.selfQty) + ' 株</small></div>' +
     '<div>代工<b>$ ' + fmt(t.toll) + '</b><small>' + fmt(t.tollQty) + ' 株</small></div>' +
     '<div' + (t.noPrice ? ' style="border-color:#e3a39a"' : '') + '>還沒定價<b' + (t.noPrice ? ' class="warn"' : '') + '>' + fmt(t.noPriceQty) + ' 株</b><small>' + t.noPrice + ' 批（不算進總市價）</small></div></div>' +
@@ -349,10 +404,10 @@ function tabProd() {
 function tabSnap() {
   var ks = Object.keys(B.snaps).sort().reverse();
   $('tab').innerHTML = '<p class="hint">每個月記一次：那個月最後一次庫存有變動（或你打開這頁）時的市價，月底過後就是那個月的月結數字。庫存總值＝苗市價＋水草＋農藥。</p>' +
-    '<div class="wrap"><table><tr><th>月份</th><th class="n">庫存總值</th><th class="n">跟上個月比</th><th class="n">苗市價</th><th class="n">水草</th><th class="n">農藥</th><th class="n">K區</th><th class="n">B區</th><th class="n">自購</th><th class="n">代工</th><th class="n">自購株數</th><th class="n">代工株數</th><th>記錄時間</th></tr>' +
+    '<div class="wrap"><table><tr><th>月份</th><th class="n">庫存總值</th><th class="n">跟上個月比</th><th class="n">苗市價</th><th class="n">水草</th><th class="n">農藥</th><th class="n">K區</th><th class="n">B區</th><th class="n">其中 B4</th><th class="n">自購</th><th class="n">代工</th><th class="n">自購株數</th><th class="n">代工株數</th><th>記錄時間</th></tr>' +
     ks.map(function (k, i) {
       var s = B.snaps[k], p = B.snaps[ks[i + 1]], d = p ? s.total - p.total : null;
-      return '<tr><td><b>' + esc(k.replace('.', ' 年 ')) + ' 月</b></td><td class="n">$ ' + fmt(s.total) + '</td><td class="n ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d === null ? '' : (d > 0 ? '+' : '') + fmt(d)) + '</td><td class="n">$ ' + fmt(s.plants === undefined ? s.total : s.plants) + '</td><td class="n">' + (s.moss ? '$ ' + fmt(s.moss) : '') + '</td><td class="n">' + (s.pest ? '$ ' + fmt(s.pest) : '') + '</td><td class="n">' + (s.k === undefined ? '' : '$ ' + fmt(s.k)) + '</td><td class="n">' + (s.b === undefined ? '' : '$ ' + fmt(s.b)) + '</td><td class="n">$ ' + fmt(s.self) + '</td><td class="n">$ ' + fmt(s.toll) + '</td><td class="n">' + fmt(s.selfQty) + '</td><td class="n">' + fmt(s.tollQty) + '</td><td class="hint">' + esc(s.at) + '</td></tr>';
+      return '<tr><td><b>' + esc(k.replace('.', ' 年 ')) + ' 月</b></td><td class="n">$ ' + fmt(s.total) + '</td><td class="n ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d === null ? '' : (d > 0 ? '+' : '') + fmt(d)) + '</td><td class="n">$ ' + fmt(s.plants === undefined ? s.total : s.plants) + '</td><td class="n">' + (s.moss ? '$ ' + fmt(s.moss) : '') + '</td><td class="n">' + (s.pest ? '$ ' + fmt(s.pest) : '') + '</td><td class="n">' + (s.k === undefined ? '' : '$ ' + fmt(s.k)) + '</td><td class="n">' + (s.b === undefined ? '' : '$ ' + fmt(s.b)) + '</td><td class="n">' + (s.b4 ? '$ ' + fmt(s.b4) : '') + '</td><td class="n">$ ' + fmt(s.self) + '</td><td class="n">$ ' + fmt(s.toll) + '</td><td class="n">' + fmt(s.selfQty) + '</td><td class="n">' + fmt(s.tollQty) + '</td><td class="hint">' + esc(s.at) + '</td></tr>';
     }).join('') + '</table></div>';
 }
 /* ---------- 每一批市價：跟庫存表一樣的篩選＋勾選一起改 ---------- */
