@@ -311,14 +311,19 @@ function setData(d) {
 function load() {
   return call('apiLoad').then(setData);
 }
+/* 通行碼：直接在畫面上打（有些瀏覽器不支援跳出式的輸入框） */
+function pinView(msg) {
+  $('app').innerHTML = '<div class="card" style="max-width:420px;margin:40px auto;padding:22px"><h2 style="margin-top:0">請輸入通行碼</h2>' +
+    (msg ? '<p style="color:var(--red);margin:0 0 10px">' + esc(msg) + '</p>' : '<p class="hint" style="margin:0 0 10px">不知道的話請問管理的人。打一次之後這台就會記住。</p>') +
+    '<form onsubmit="event.preventDefault();var v=$(\'pinIn\').value.trim();if(!v)return;PIN=v;localStorage.setItem(\'orchidPin\',PIN);$(\'app\').innerHTML=\'<p>載入中…</p>\';start()">' +
+    '<input id="pinIn" type="password" inputmode="numeric" autocomplete="off" style="font-size:22px;letter-spacing:4px">' +
+    '<button class="btn pri" style="width:100%;margin-top:12px">進入</button></form></div>';
+  setTimeout(function () { var i = $('pinIn'); if (i) i.focus(); }, 50);
+}
 function fail(e) {
   busy(false);
   var m = (e && e.message) || String(e);
-  if (/通行碼/.test(m)) {
-    var p = prompt('請輸入通行碼（問管理的人）');
-    if (p !== null) { PIN = p.trim(); localStorage.setItem('orchidPin', PIN); start(); }
-    return;
-  }
+  if (/通行碼/.test(m)) { pinView(PIN ? '通行碼不對，請再輸入一次' : ''); return; }
   alert('出了問題：' + m + '\n\n請再試一次；一直不行請截圖給管理的人。');
 }
 /* 畫面大小：照螢幕寬度自動縮放（以 1560 寬為標準），再乘上自己按 A－／A＋ 的倍數 */
