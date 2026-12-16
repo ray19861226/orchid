@@ -289,8 +289,8 @@ function areaOf(b) {
 function isBOrder(o) { return /^B/i.test(String(o && o.area || '').trim()) || /^B/i.test(String(o && o.no || '')); }
 function isB4Cust(c) { return /^B-?4/i.test(String(c || '').trim()); }
 function isB4OutCust(c) { return /^L區?-?B-?4$/i.test(String(c || '').replace(/\s/g, '')); }
-function calcB4(data, today) {
-  var bk = data.b4 || {}, start = rocDate(bk.start || ''), out = { on: !!start, start: start, periods: [], outs: [], tot: { in: 0, nf: 0, loss: 0, out: 0, left: 0, value: 0, over: 0 } };
+function calcB4(data, today, previewFrom) {
+  var bk = data.b4 || {}, start = rocDate(bk.start || '') || rocDate(previewFrom || ''), out = { on: !!rocDate(bk.start || ''), preview: !rocDate(bk.start || '') && !!start, start: start, periods: [], outs: [], tot: { in: 0, nf: 0, loss: 0, out: 0, left: 0, value: 0, over: 0 } };
   if (!start) return out;
   var base = bk.base === undefined ? 37 : num(bk.base), step = bk.step === undefined ? 5 : num(bk.step), max = bk.max === undefined ? 47 : num(bk.max);
   var P = {}, adj = bk.adj || {};
@@ -307,7 +307,7 @@ function calcB4(data, today) {
   var ok = {}, outNo = {};
   (data.orders || []).forEach(function (o) {
     var d = rocDate(o.date);
-    if (o.void === '是' || o.deduct === '否' || !d || d < start) return;
+    if (o.void === '是' || !d || d < start) return;   // 匯入的舊單（不扣庫存）也算：起算日之後本來就不會有舊單
     if (isB4Cust(o.customer)) { ok[String(o.no)] = d; per(d).orders.push(String(o.no)); }
     else if (isB4OutCust(o.customer)) outNo[String(o.no)] = { no: String(o.no), date: d, qty: 0 };
   });
@@ -465,12 +465,17 @@ function tile(view, ic, t, sub, main) {
 }
 
 /* ===================== B4 催梗帳本 ===================== */
-var B4E = null;   // 還沒存的未來梗／損耗：{日期:{nf,loss}}
+var B4E = null, B4LAST = null;   // 還沒存的未來梗／損耗：{日期:{nf,loss}}
 function b4Data() { return calcB4(DATA, todayRoc()); }
 function viewB4() {
   var r = b4Data();
   B4E = B4E || {};
-  if (!r.on) { viewB4Setup(); return; }
+  if (!r.on) {   // 還沒設定起算日：先用最近 4 個月的舊單給你看版面
+    var dt = new Date(); dt.setMonth(dt.getMonth() - 4);
+    r = calcB4(DATA, todayRoc(), rocDate(dt));
+    if (!r.periods.length) { viewB4Setup(); return; }
+  }
+  B4LAST = r;
   var T = r.tot, pct = function (a, b) { return b ? (Math.round(a / b * 1000) / 10) + '%' : '—'; };
   var V = function (d, k, v) { var e = B4E[d]; return e && e[k] !== undefined ? e[k] : (v ? v : ''); };
   var box = function (label, inner, w) { return '<div class="b4f"><span class="b4l">' + label + '</span><span class="b4v" style="min-width:' + (w || 110) + 'px">' + inner + '</span></div>'; };
@@ -497,10 +502,11 @@ function viewB4() {
     '.b4in{width:110px;padding:4px 8px;font-size:18px;text-align:right;border:0;outline:0}.b4in.sm{width:80px;font-size:15px;border:1px solid var(--line);border-radius:6px}' +
     '.b4foot{margin-top:8px;font-size:14px}.b4tot{position:sticky;bottom:0;background:#e8f0e0;border:2px solid var(--g);border-radius:12px;padding:12px 18px;display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;font-size:18px;z-index:3}.b4tot b{font-size:22px;color:var(--g)}' +
     '</style><h2>B4 催梗</h2>' +
+    (r.preview ? '<div class="card" style="background:#fff7df;border-color:#e6c870">⚠ <b>還沒設定起算日，下面是預覽：</b>用最近 4 個月開給 B4 的舊單排出來給你看版面，未來梗可以先打打看但<b>不能存</b>。正式上線時按「起算日、期初」打 B4 現有的苗，才開始正式算。</div>' : '') +
     '<p class="hint" style="margin-top:-6px">從 ' + esc(rocShow(r.start)) + ' 起算。進 B4＝開給「B4」的出貨單（同一天算一期）；出 L區＝開給「L區-B4」的出貨單，從最早的一期開始扣。B4 的苗算在 B區庫存裡。</p>' +
     (T.over ? '<div class="card" style="background:#fdecea;border-color:#e0a0a0">⚠ 出 L區比帳上多了 <b>' + fmt(T.over) + '</b> 株：可能是期初沒打齊，或未來梗／損耗打太多，請檢查。</div>' : '') +
     (cards || '<p class="hint">還沒有進 B4 的資料</p>') +
-    '<div class="bar" style="margin:12px 0"><button id="b4save" class="btn pri big" ' + (dirty ? '' : 'disabled ') + 'onclick="saveB4()">💾 儲存未來梗／損耗' + (dirty ? '（改了 ' + dirty + ' 期）' : '') + '</button>' +
+    '<div class="bar" style="margin:12px 0"><button id="b4save" class="btn pri big" ' + (dirty && !r.preview ? '' : 'disabled ') + 'onclick="saveB4()">💾 儲存未來梗／損耗' + (dirty ? '（改了 ' + dirty + ' 期）' : '') + '</button>' +
     '<button class="btn" onclick="viewB4Setup()">起算日、期初</button></div>' +
     '<h3 style="margin-top:18px">出 L區的單（只看總量）</h3>' +
     (r.outs.length ? '<table class="list"><tr><th>日期</th><th>單號</th><th class="num">數量</th></tr>' + r.outs.slice().reverse().map(function (o) {
@@ -513,8 +519,8 @@ function viewB4() {
 function b4Edit(el) {
   var d = el.getAttribute('data-d'), k = el.getAttribute('data-k');
   B4E[d] = B4E[d] || {}; B4E[d][k] = el.value;
-  if (k === 'nf') { var p = b4Data().periods.filter(function (x) { return x.date === d; })[0], t = $('b4r' + d.replace(/\./g, '')); if (p && t) t.textContent = p.in ? (Math.round(num(el.value) / p.in * 1000) / 10) + '%' : '—'; }
-  var b = $('b4save'); if (b) { b.disabled = false; b.textContent = '💾 儲存未來梗／損耗（改了 ' + Object.keys(B4E).length + ' 期）'; }
+  if (k === 'nf') { var p = (B4LAST || b4Data()).periods.filter(function (x) { return x.date === d; })[0], t = $('b4r' + d.replace(/\./g, '')); if (p && t) t.textContent = p.in ? (Math.round(num(el.value) / p.in * 1000) / 10) + '%' : '—'; }
+  var b = $('b4save'); if (b && (DATA.b4 || {}).start) { b.disabled = false; b.textContent = '💾 儲存未來梗／損耗（改了 ' + Object.keys(B4E).length + ' 期）'; }
 }
 function saveB4() {
   var bk = DATA.b4 || {}, adj = {};

@@ -218,8 +218,8 @@ function areaOf(b) {
 function isBOrder(o) { return /^B/i.test(String(o && o.area || '').trim()) || /^B/i.test(String(o && o.no || '')); }
 function isB4Cust(c) { return /^B-?4/i.test(String(c || '').trim()); }
 function isB4OutCust(c) { return /^L區?-?B-?4$/i.test(String(c || '').replace(/\s/g, '')); }
-function calcB4(data, today) {
-  var bk = data.b4 || {}, start = rocDate(bk.start || ''), out = { on: !!start, start: start, periods: [], outs: [], tot: { in: 0, nf: 0, loss: 0, out: 0, left: 0, value: 0, over: 0 } };
+function calcB4(data, today, previewFrom) {
+  var bk = data.b4 || {}, start = rocDate(bk.start || '') || rocDate(previewFrom || ''), out = { on: !!rocDate(bk.start || ''), preview: !rocDate(bk.start || '') && !!start, start: start, periods: [], outs: [], tot: { in: 0, nf: 0, loss: 0, out: 0, left: 0, value: 0, over: 0 } };
   if (!start) return out;
   var base = bk.base === undefined ? 37 : num(bk.base), step = bk.step === undefined ? 5 : num(bk.step), max = bk.max === undefined ? 47 : num(bk.max);
   var P = {}, adj = bk.adj || {};
@@ -236,7 +236,7 @@ function calcB4(data, today) {
   var ok = {}, outNo = {};
   (data.orders || []).forEach(function (o) {
     var d = rocDate(o.date);
-    if (o.void === '是' || o.deduct === '否' || !d || d < start) return;
+    if (o.void === '是' || !d || d < start) return;   // 匯入的舊單（不扣庫存）也算：起算日之後本來就不會有舊單
     if (isB4Cust(o.customer)) { ok[String(o.no)] = d; per(d).orders.push(String(o.no)); }
     else if (isB4OutCust(o.customer)) outNo[String(o.no)] = { no: String(o.no), date: d, qty: 0 };
   });
