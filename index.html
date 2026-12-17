@@ -654,6 +654,25 @@ function pickCustomer(v) {
     ORDER.lines.forEach(function (l) { l.batch = ''; l.stage = ''; });
     if (!ORDER.no && ORDER.area !== 'B區') setOrderArea('B區'); else renderLines();
   }
+  if (isTplCust(v)) applyTemplate(v);
+}
+/* 專屬出貨單：選到這些客戶，直接照他上一張單帶好品名、規格、單價、備註、出貨區（數量空白自己打；沒打的印 0，不擋存檔、不扣庫存） */
+var TPL_CUSTS = ['雲凌蘭園'];
+function isTplCust(v) { return TPL_CUSTS.indexOf(String(v || '').trim()) >= 0; }
+function applyTemplate(v) {
+  if (ORDER.no) return;   // 舊單修改不動
+  if (ORDER.lines.some(function (l) { return String(l.product || '').trim() || num(l.qty); }) && !confirm('要用「' + v + '」的專屬出貨單，把下面已經打的品項換掉嗎？')) return;
+  var last = DATA.orders.filter(function (o) { return String(o.customer).trim() === v && o.void !== '是'; })
+    .sort(function (a, b) { return String(rocDate(b.date)).localeCompare(String(rocDate(a.date))) || String(b.no).localeCompare(String(a.no)); })[0];
+  if (!last) return;
+  var ls = DATA.lines.filter(function (l) { return String(l.no) === String(last.no); }).sort(function (a, b) { return num(a.seq) - num(b.seq); });
+  ORDER.lines = ls.map(function (l) { return { product: l.product, spec: l.spec, price: l.price, priceManual: true, qty: '', repotDate: '', dateText: '', batch: '', stage: '' }; });
+  while (ORDER.lines.length < 8) ORDER.lines.push({});
+  ORDER.note = last.note || '';
+  ORDER.area = isBOrder(last) ? 'B區' : 'K區';
+  localStorage.setItem('orchidArea', ORDER.area);
+  renderOrder();
+  toast('已帶入' + v + '的專屬出貨單（照 ' + rocShow(last.date) + ' 那張），數量自己打', 4000);
 }
 /* 出貨單上：按 Enter 跳下一格 */
 document.addEventListener('keydown', function (e) {
@@ -805,6 +824,7 @@ function showMatch(i) {
   if ($('lrow' + i)) $('lrow' + i).style.display = l.product ? '' : 'none';
   if ($('lnone')) $('lnone').style.display = ORDER.lines.some(function (x) { return x.product; }) ? 'none' : '';
   if (!l.product) { el.innerHTML = ''; return; }
+  if (isTplCust(ORDER.customer) && !l.batch) { el.innerHTML = '<span class="hint">' + esc(ORDER.customer) + ' 專屬出貨單：不扣庫存</span>'; return; }
   if (AREA_HINT[i] && !l.batch) { el.innerHTML = '<span class="warn">⚠ ' + esc(AREA_HINT[i]) + '</span>'; return; }
   if (isB4OutCust(ORDER.customer)) { el.innerHTML = '<span class="ok">🌸 從 B4 出：</span><span class="hint">只扣 B4 帳本的總量，不扣 K區／B區的批次</span>'; return; }
   var c;
@@ -897,10 +917,11 @@ function saveOrder(andPrint) {
   if (!lines.length) { alert('至少要有一個品項'); return; }
   for (var i = 0; i < lines.length; i++) {
     if (!lines[i].product) { alert('第 ' + (i + 1) + ' 項還沒打品名'); return; }
-    if (!num(lines[i].qty)) { alert('第 ' + (i + 1) + ' 項還沒打數量'); return; }
+    if (!num(lines[i].qty)) { if (isTplCust(o.customer)) { lines[i].qty = 0; continue; } alert('第 ' + (i + 1) + ' 項還沒打數量'); return; }
   }
   var nob = lines.map(function (l, i) { return l.batch ? 0 : i + 1; }).filter(Boolean);
   if (isB4OutCust(o.customer)) { nob = []; lines.forEach(function (l) { l.batch = ''; l.stage = ''; }); }
+  if (isTplCust(o.customer)) nob = [];   // 專屬單（開花株、端盤）本來就不扣庫存
   if (nob.length && !confirm('第 ' + nob.join('、') + ' 項找不到是哪一批苗，這幾項「不會扣庫存」。\n\n確定要這樣存嗎？（要扣庫存請按「取消」，把品名和日期改對）')) return;
   var over = o.lines.filter(function (l) { var r = remainFor(l); return r !== null && num(l.qty) > r; });
   if (over.length && !confirm('有品項超過庫存，確定還要存嗎？')) return;
