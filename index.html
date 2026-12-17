@@ -720,13 +720,17 @@ function setBatch(l, s) {
   l.batch = s.b.no; l.stage = s.stage; l.product = s.b.product; l.spec = s.spec; l.repotDate = s.date;
   autoPrice(l);
 }
-/* 單價：沒自己打過的，跟著品名（和客戶）帶上次的單價；同一個客戶買過這個品名就用那次的，沒有就用這個品名最近一次的 */
+/* 單價：沒自己打過的，跟著品名（和客戶）帶上次的單價；同一個客戶買過這個品名就用那次的，沒有就用外面客戶最近一次的 */
 function lastPrice(product, customer) {
   var od = {}; DATA.orders.forEach(function (o) { if (o.void !== '是') od[String(o.no)] = o; });
   var ls = DATA.lines.filter(function (x) { return x.product === product && num(x.price) && od[String(x.no)]; })
     .sort(function (a, b) { var A = od[String(a.no)], B = od[String(b.no)]; return String(rocDate(B.date)).localeCompare(String(rocDate(A.date))) || String(b.no).localeCompare(String(a.no)); });
-  var mine = ls.filter(function (x) { return String(od[String(x.no)].customer || '').trim() === String(customer || '').trim(); })[0];
-  return (mine || ls[0] || {}).price;
+  var cu = function (x) { return String(od[String(x.no)].customer || '').trim(); };
+  var mine = ls.filter(function (x) { return cu(x) === String(customer || '').trim(); })[0];
+  if (mine) return mine.price;
+  // 這個客戶沒買過：用「外面客戶」最近一次的價錢；自己場內的（B4、B區、K區、L區）價錢不一樣，不拿來參考
+  var ext = ls.filter(function (x) { return !/^(B-?4|[BKL]區)/i.test(cu(x)); })[0];
+  return (ext || {}).price;
 }
 function autoPrice(l) {
   if (l.priceManual && l.price !== '' && l.price !== undefined) return;
