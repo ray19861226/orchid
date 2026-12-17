@@ -1117,7 +1117,7 @@ function renderRecords() {
     use.forEach(function (l) { tq += num(l.qty); ta += num(l.qty) * num(l.price); if (o.void !== '是') { byP[l.product] = (byP[l.product] || 0) + num(l.qty); byR[rdKey(l)] = (byR[rdKey(l)] || 0) + num(l.qty); } });
     if (o.void !== '是') { sq += tq; sa += ta; cnt++; }
     var vd = o.void === '是', ab = 'class="btn small' + (vd ? '' : ' red') + '" style="width:92px;padding:4px 0;font-size:14px;text-align:center"';
-    return '<tr class="click' + (vd ? ' voided' : '') + '" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td style="white-space:nowrap">' + esc(o.no) + (vd ? '<span class="tag x">作廢</span>' : '') + '</td>' +
+    return '<tr class="click' + (vd ? ' voided' : '') + '" onclick="go(\'print\',\'' + esc(o.no) + '\')"><td onclick="event.stopPropagation()" style="width:1%"><input type="checkbox" class="rsel" data-no="' + esc(o.no) + '" style="width:20px;height:20px"' + (RSEL[o.no] ? ' checked' : '') + ' onclick="RSEL[this.getAttribute(\'data-no\')]=this.checked;rselBar()"></td><td style="white-space:nowrap">' + esc(o.no) + (vd ? '<span class="tag x">作廢</span>' : '') + '</td>' +
       '<td style="white-space:nowrap;width:1%"><button ' + ab + ' onclick="event.stopPropagation();voidOrder(\'' + esc(o.no) + '\',' + (vd ? 'false' : 'true') + ',1)">' + (vd ? '↩ 取消作廢' : '⊘ 作廢') + '</button> ' +
       '<button class="btn small red" style="width:92px;padding:4px 0;font-size:14px;text-align:center" onclick="event.stopPropagation();deleteOrder(\'' + esc(o.no) + '\')" title="刪除這張出貨單">🗑 刪除</button></td><td>' + esc(rocShow(o.date)) + '</td><td>' + esc(o.customer) + '</td><td>' +
       esc(use.length ? use[0].product + (use.length > 1 ? ' 等' + use.length + '項' : '') : '') + '</td><td>' +
@@ -1128,9 +1128,34 @@ function renderRecords() {
     '<div>' + (pss.length || rds.length ? '篩選後' : '') + '已出貨總數量<b>' + fmt(sq) + '</b></div><div>金額<b>' + fmt(sa) + '</b></div>' +
     (pk.length > 1 && (pss.length > 1 || pk.length <= 12) ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各品名：' + pk.map(function (k) { return esc(k) + ' <b style="display:inline;font-size:17px">' + fmt(byP[k]) + '</b>'; }).join('　') + '</div>' : '') +
     (rds.length > 1 ? '<div style="grid-column:1/-1;font-size:15px;text-align:left">各換盆日期：' + rds.sort(function (a, b) { return dn(a) - dn(b); }).map(function (k) { return (k === '無' ? '沒有日期' : esc(rocShow(k))) + ' <b style="display:inline;font-size:17px">' + fmt(byR[k] || 0) + '</b>'; }).join('　') + '</div>' : '');
-  $('r_list').innerHTML = '<div style="overflow-x:auto"><table class="list"><tr><th>單號</th><th></th><th>日期</th><th>客戶</th><th>品名</th><th>換盆日期</th><th class="num">數量</th><th class="num">金額</th></tr>' +
+  var shownNos = rows.slice(0, 300).map(function (o) { return String(o.no); }), shown = {};
+  shownNos.forEach(function (n) { shown[n] = 1; });
+  Object.keys(RSEL).forEach(function (k) { if (!shown[k]) delete RSEL[k]; });   // 換了條件，看不到的不算勾
+  $('r_list').innerHTML = '<div id="rselBar" class="card" style="display:none;background:#fdecea;border-color:#e0a0a0;padding:10px 14px;margin:6px 0;font-size:17px"></div>' +
+    '<div style="overflow-x:auto"><table class="list"><tr><th style="width:1%"><input type="checkbox" id="rselAll" style="width:20px;height:20px" title="全部勾選" onclick="rselAll(this.checked)"' + (shownNos.length && shownNos.every(function (n) { return RSEL[n]; }) ? ' checked' : '') + '></th><th>單號</th><th></th><th>日期</th><th>客戶</th><th>品名</th><th>換盆日期</th><th class="num">數量</th><th class="num">金額</th></tr>' +
     cells.slice(0, 300).join('') + '</table></div>' + (rows.length > 300 ? '<p class="hint">只顯示最新 300 張，請用上面的條件縮小範圍。</p>' : '') +
     '<p class="hint">合計不含作廢的單。</p>';
+  rselBar();
+}
+/* 出貨紀錄：勾好幾張，一次刪除 */
+var RSEL = {};
+function rselNos() { return Object.keys(RSEL).filter(function (k) { return RSEL[k]; }); }
+function rselAll(on) { [].forEach.call(document.querySelectorAll('#r_list .rsel'), function (c) { c.checked = on; RSEL[c.getAttribute('data-no')] = on; }); rselBar(); }
+function rselBar() {
+  var b = $('rselBar'); if (!b) return;
+  var n = rselNos(), all = document.querySelectorAll('#r_list .rsel'), a = $('rselAll');
+  if (a) a.checked = all.length > 0 && [].every.call(all, function (c) { return c.checked; });
+  b.style.display = n.length ? '' : 'none';
+  b.innerHTML = n.length ? '已勾 <b>' + n.length + '</b> 張　<button class="btn small red" onclick="deleteOrders()">🗑 刪除勾選的 ' + n.length + ' 張</button> <button class="btn small" onclick="RSEL={};rselAll(false)">取消勾選</button>' : '';
+}
+function deleteOrders() {
+  var nos = rselNos(); if (!nos.length) return;
+  var os = DATA.orders.filter(function (o) { return RSEL[String(o.no)]; });
+  var live = os.filter(function (o) { return o.void !== '是' && o.deduct !== '否'; }), toB = live.filter(isToB_client).length;
+  var list = os.slice(0, 12).map(function (o) { return '・' + o.no + '　' + rocShow(o.date) + '　' + o.customer + (o.void === '是' ? '（已作廢）' : ''); }).join('\n') + (os.length > 12 ? '\n…還有 ' + (os.length - 12) + ' 張' : '');
+  if (!confirm('確定要一次刪除這 ' + nos.length + ' 張出貨單？\n\n' + list + '\n\n刪除後紀錄就沒了，找不回來。' +
+    (live.length ? '\n其中 ' + live.length + ' 張有扣庫存，出的苗會加回庫存' + (toB ? '（' + toB + ' 張轉到 B區的那批也會收回）' : '') + '。' : ''))) return;
+  saveThen(call('apiDeleteOrders', JSON.stringify(nos)), '已刪除 ' + nos.length + ' 張出貨單', 'records').then(function () { RSEL = {}; rselBar(); });
 }
 
 /* ===================== 庫存：查詢＋直接修改（換盆・死苗・盤點・床位・日期） ===================== */
