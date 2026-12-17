@@ -562,7 +562,7 @@ function saveB4Setup() {
 }
 
 /* ===================== 開出貨單 ===================== */
-var ORDER = null;
+var ORDER = null, AREA_HINT = {};
 function blankOrder() {
   return { no: '', date: rocShow(todayRoc()), customer: '', area: localStorage.getItem('orchidArea') === 'B區' ? 'B區' : setting('出貨區域', 'K區'), address: '', phone: '', phone2: '', currency: setting('幣別', '新臺幣'),
            contact: setting('聯絡人'), taxId: '', maker: setting('製表'), note: '', lines: [{}] };
@@ -729,10 +729,10 @@ function setOrderArea(a) {
   ORDER.area = a; ORDER.lines.forEach(function (l) { if (l.batch) { var x = findStock(l.batch); if (x && areaOf(x.b) !== a) { l.batch = ''; l.stage = ''; } } });
   renderOrder();
 }
-function candidatesFor(l) {
+function candidatesFor(l, area) {
   var p = String(l.product || '').trim().toLowerCase();
   if (!p) return [];
-  var ar = orderArea();
+  var ar = area || orderArea();
   var c = STOCK.filter(function (s) { return s.stage !== '未出瓶' && areaOf(s.b) === ar && String(s.b.product).trim().toLowerCase() === p; });
   var d = rocDate(l.dateText);
   if (d) c = c.filter(function (s) { return s.date === d; });
@@ -772,6 +772,24 @@ function lineEdit(i, k, v, commit) {
   l.repotDate = rocDate(l.dateText) || '';
   if (isB4OutCust(ORDER.customer)) { if (k === 'product') { autoPrice(l); priceLists(); $('lpr' + i).value = l.price === undefined ? '' : l.price; } showMatch(i); lineInfo(); return; }   // 從 B4 出：不找批次
   var c = candidatesFor(l), withStock = c.filter(function (s) { return availFor(s, l) > 0; }).sort(function (a, b) { return availFor(b, l) - availFor(a, l); });
+  // 這一區找不到、另一區有（例如床位 B 開頭的在 B區）→ 自動換成那一區的出貨單
+  delete AREA_HINT[i];
+  var typed = !!String(l.dateText || '').trim();
+  if (!withStock.length && !ORDER.no && (typed || commit)) {
+    var other = orderArea() === 'B區' ? 'K區' : 'B區';
+    var oc = candidatesFor(l, other).filter(function (s) { return availFor(s, l) > 0; }).sort(function (a, b) { return availFor(b, l) - availFor(a, l); });
+    var mixed = ORDER.lines.some(function (x) { return x !== l && x.batch; });   // 別行已經對到這一區的批次：一張單不能混兩區
+    if (oc.length && !mixed && (typed || oc.length === 1)) {
+      ORDER.area = other;
+      localStorage.setItem('orchidArea', other);
+      if (!typed) l.dateText = rocShow(oc[0].date);
+      setBatch(l, oc[0]);
+      renderOrder();
+      toast('這批苗在' + other + '（床位 ' + (oc[0].b.beds || '待填') + '），已自動換成「' + other + '出貨」', 4000);
+      return;
+    }
+    if (oc.length && mixed) AREA_HINT[i] = '這個品名＋日期在' + other + '才有，但這張單其他品項是' + orderArea() + '的，請另開一張' + other + '出貨單';
+  }
   // 只打品名、日期空白：這個品名只有一批有庫存 → 自動帶入日期
   if (!String(l.dateText || '').trim() && commit && withStock.length === 1) {
     l.dateText = rocShow(withStock[0].date); $('ld' + i).value = l.dateText; c = withStock;
@@ -787,6 +805,7 @@ function showMatch(i) {
   if ($('lrow' + i)) $('lrow' + i).style.display = l.product ? '' : 'none';
   if ($('lnone')) $('lnone').style.display = ORDER.lines.some(function (x) { return x.product; }) ? 'none' : '';
   if (!l.product) { el.innerHTML = ''; return; }
+  if (AREA_HINT[i] && !l.batch) { el.innerHTML = '<span class="warn">⚠ ' + esc(AREA_HINT[i]) + '</span>'; return; }
   if (isB4OutCust(ORDER.customer)) { el.innerHTML = '<span class="ok">🌸 從 B4 出：</span><span class="hint">只扣 B4 帳本的總量，不扣 K區／B區的批次</span>'; return; }
   var c;
   if (l.batch) {
