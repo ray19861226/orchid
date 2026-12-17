@@ -610,7 +610,7 @@ function renderOrder() {
     h += '<tr' + H(21) + '><td class="bx" style="padding:0">' + L('product', 'lp', 'ld' + i, ' list="dl_lp" autocomplete="off" oninput="lineEdit(' + i + ',\'product\',this.value)" onchange="lineEdit(' + i + ',\'product\',this.value,true)"' + DL) + '</td>' +
       '<td class="bx" style="padding:0">' + L('spec', 'ls', 'lq' + i, ' style="text-align:center" oninput="ORDER.lines[' + i + '].spec=this.value"') + '</td>' +
       '<td class="bx" style="padding:0">' + L('qty', 'lq', 'lpr' + i, ' inputmode="numeric" style="text-align:center" oninput="ORDER.lines[' + i + '].qty=this.value;lineInfo()"') + '</td>' +
-      '<td class="bx" style="padding:0">' + L('price', 'lpr', nxt, ' inputmode="decimal" style="text-align:center" oninput="ORDER.lines[' + i + '].price=this.value;ORDER.lines[' + i + '].priceManual=this.value!==\'\';lineInfo()"') + '</td>' +
+      '<td class="bx" style="padding:0">' + L('price', 'lpr', nxt, ' inputmode="decimal" list="dlpr' + i + '" autocomplete="off" style="text-align:center"' + DL + ' oninput="ORDER.lines[' + i + '].price=this.value;ORDER.lines[' + i + '].priceManual=this.value!==\'\';lineInfo()"') + '</td>' +
       '<td class="bx nl c" id="amt' + i + '" style="font-size:13pt"></td>' +
       '<td class="bx" style="padding:0">' + L('date', 'ld', 'lq' + i, ' inputmode="numeric" oninput="lineEdit(' + i + ',\'date\',this.value)" onblur="if(rocDate(this.value))this.value=rocShow(this.value)"') + '</td><td class="bx"></td>' +
       (i === 0 ? '<td rowspan="8" class="bx" style="padding:0;vertical-align:top"><textarea class="fi" id="o_note" style="height:' + (8 * 21 * 0.35278).toFixed(1) + 'mm;resize:none;font-size:11pt" oninput="ORDER.note=this.value">' + esc(o.note) + '</textarea></td>' : '') +
@@ -620,7 +620,7 @@ function renderOrder() {
     '<td class="bl tb b" style="font-size:14pt">總額︰</td><td class="tb br c b" style="font-size:14pt" id="fta"></td>' +
     '<td class="bb" style="font-size:14pt">客 戶︰</td><td class="bb"></td><td class="bb br"></td><td></td><td></td></tr></table></div></div>' +
     '<datalist id="custList">' + DATA.customers.map(function (c) { return opt(c.name); }).join('') + '</datalist>' +
-    '<datalist id="dl_lp">' + prods.map(opt).join('') + '</datalist>' +
+    '<datalist id="dl_lp">' + prods.map(opt).join('') + '</datalist><div id="dlprs"></div>' +
     '<div class="card" style="margin-top:12px"><h3>每一項對到哪一批 <button class="btn small" style="margin-left:8px" onclick="openPicker(firstEmptyLine())">📋 不記得品名？從清單選</button></h3><div id="lstat"></div></div>' +
     '<div class="bar"><button class="btn pri big" id="btnPrint" style="flex:2" onclick="saveOrder(true)">🖨 存檔並列印</button></div>' +
     '<div class="bar"><button class="btn" onclick="saveOrder(false)">💾 只存檔，先不印</button><button class="btn" onclick="ORDER=null;go(\'home\')">取消</button></div>';
@@ -687,7 +687,30 @@ function renderLines() {
   ORDER.lines.forEach(function (l, i) { h += '<div id="lrow' + i + '" class="line" style="padding:8px 12px;margin-bottom:6px"><b>第 ' + (i + 1) + ' 項</b>　<span id="lm' + i + '"></span><div id="rem' + i + '"></div></div>'; });
   if ($('lstat')) $('lstat').innerHTML = h + '<p class="hint" id="lnone">還沒打品項</p>';
   ORDER.lines.forEach(function (l, i) { showMatch(i); });
+  priceLists();
   lineInfo();
+}
+/* 單價下拉：這個品名出貨過的單價（同一個價錢只列一次，寫最近一次是哪個客戶、哪天）；這個客戶的排前面 */
+function priceOpts(product, customer) {
+  if (!product) return [];
+  var od = {}; DATA.orders.forEach(function (o) { if (o.void !== '是') od[String(o.no)] = o; });
+  var cu = String(customer || '').trim(), seen = {}, out = [];
+  DATA.lines.filter(function (x) { return x.product === product && num(x.price) && od[String(x.no)]; })
+    .sort(function (a, b) { return String(rocDate(od[String(b.no)].date)).localeCompare(String(rocDate(od[String(a.no)].date))); })
+    .forEach(function (x) {
+      var o = od[String(x.no)], k = String(num(x.price));
+      if (seen[k]) { if (String(o.customer).trim() === cu && !seen[k].mine) { seen[k].mine = true; seen[k].who = o.customer; seen[k].d = o.date; } return; }
+      seen[k] = { v: k, who: o.customer, d: o.date, mine: String(o.customer).trim() === cu }; out.push(seen[k]);
+    });
+  return out.sort(function (a, b) { return (b.mine - a.mine); }).slice(0, 15);
+}
+function priceLists() {
+  var box = $('dlprs'); if (!box || !ORDER) return;
+  box.innerHTML = ORDER.lines.map(function (l, i) {
+    return '<datalist id="dlpr' + i + '">' + priceOpts(l.product, ORDER.customer).map(function (x) {
+      return '<option value="' + esc(x.v) + '" label="' + esc((x.mine ? '★ ' : '') + x.who + ' ' + rocShow(x.d)) + '">';
+    }).join('') + '</datalist>';
+  }).join('');
 }
 /* 這一批還能出多少：扣掉這張單其他行已經打的數量（修改舊單時，先把這張單原本扣的加回來） */
 function availFor(s, l) {
@@ -739,6 +762,7 @@ function autoPrice(l) {
 }
 function refreshPrices() {   // 換客戶、換品名後，把沒自己打過的單價更新到畫面
   (ORDER.lines || []).forEach(function (l, i) { autoPrice(l); var e = $('lpr' + i); if (e && l.product) e.value = l.price === undefined ? '' : l.price; });
+  priceLists();
   if (typeof lineInfo === 'function') lineInfo();
 }
 function lineEdit(i, k, v, commit) {
@@ -746,14 +770,14 @@ function lineEdit(i, k, v, commit) {
   if (k === 'product') l.product = v; else { l.dateText = v; }
   l.batch = ''; l.stage = '';
   l.repotDate = rocDate(l.dateText) || '';
-  if (isB4OutCust(ORDER.customer)) { if (k === 'product') { autoPrice(l); $('lpr' + i).value = l.price === undefined ? '' : l.price; } showMatch(i); lineInfo(); return; }   // 從 B4 出：不找批次
+  if (isB4OutCust(ORDER.customer)) { if (k === 'product') { autoPrice(l); priceLists(); $('lpr' + i).value = l.price === undefined ? '' : l.price; } showMatch(i); lineInfo(); return; }   // 從 B4 出：不找批次
   var c = candidatesFor(l), withStock = c.filter(function (s) { return availFor(s, l) > 0; }).sort(function (a, b) { return availFor(b, l) - availFor(a, l); });
   // 只打品名、日期空白：這個品名只有一批有庫存 → 自動帶入日期
   if (!String(l.dateText || '').trim() && commit && withStock.length === 1) {
     l.dateText = rocShow(withStock[0].date); $('ld' + i).value = l.dateText; c = withStock;
   }
   if (String(l.dateText || '').trim() && c.length) setBatch(l, withStock[0] || c[0]);
-  if (k === 'product') autoPrice(l);   // 換品名：單價跟著換（自己打過的不動）
+  if (k === 'product') { autoPrice(l); priceLists(); }   // 換品名：單價跟著換（自己打過的不動），下拉也換
   if (l.batch) $('ls' + i).value = l.spec;
   $('lpr' + i).value = l.price === undefined ? '' : l.price;
   showMatch(i); lineInfo();
