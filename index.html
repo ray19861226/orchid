@@ -874,14 +874,33 @@ function showMatch(i) {
       }).join(' ') + '</div>' : '');
     return;
   }
-  var all = candidatesFor({ product: l.product, dateText: '' }).filter(function (s) { return availFor(s, l) > 0; })
-    .sort(function (a, b) { return num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, '')) || String(a.b.no).localeCompare(String(b.b.no)); });   // 由舊到新
-  if (!all.length) { el.innerHTML = '<span class="warn">⚠ 找不到這個品名的庫存。</span><span class="hint">這樣存檔不會扣庫存（品名打錯的話請改正）。</span>'; return; }
-  el.innerHTML = '<div class="hint">' + (String(l.dateText || '').trim() ? '<span class="warn">⚠ 這個日期找不到。</span>' : '') + '這個品名有庫存的日期，點一下：</div><div class="chips">' +
-    all.map(function (s) {
-      return '<span class="chip" onclick="setBatch(ORDER.lines[' + i + '],findStock(\'' + esc(s.b.no) + '\'));ORDER.lines[' + i + '].dateText=rocShow(ORDER.lines[' + i + '].repotDate);renderLines()">' +
-        esc(rocShow(s.date)) + '　' + esc(s.spec) + '吋　' + s.stage + '　剩 ' + fmt(availFor(s, l)) + '</span>';
-    }).join('') + '</div>';
+  // 品名打好：K區、B區有庫存的都列出來（含床位），點哪一批就自動換成那一區的出貨單
+  var byDate = function (a, b) { return num(stockDate(a).replace(/\./g, '')) - num(stockDate(b).replace(/\./g, '')) || String(a.b.no).localeCompare(String(b.b.no)); };   // 由舊到新
+  var cur = orderArea(), oth = cur === 'B區' ? 'K區' : 'B區';
+  var lists = [[cur, candidatesFor({ product: l.product, dateText: '' }, cur)], [oth, candidatesFor({ product: l.product, dateText: '' }, oth)]].map(function (x) {
+    return [x[0], x[1].filter(function (s) { return availFor(s, l) > 0; }).sort(byDate)];
+  }).filter(function (x) { return x[1].length; });
+  if (!lists.length) { el.innerHTML = '<span class="warn">⚠ K區、B區都找不到這個品名的庫存。</span><span class="hint">這樣存檔不會扣庫存（品名打錯的話請改正）。</span>'; return; }
+  el.innerHTML = '<div class="hint">' + (String(l.dateText || '').trim() ? '<span class="warn">⚠ 這個日期找不到。</span>' : '') + '這個品名現有的庫存，點一下選那一批' + (lists.some(function (x) { return x[0] !== cur; }) ? '（選到另一區的，會自動換成那一區的出貨單）' : '') + '：</div>' +
+    lists.map(function (x) {
+      return '<div class="chips"><b style="align-self:center;margin-right:4px' + (x[0] !== cur ? ';color:#b5651d' : '') + '">' + x[0] + '</b>' + x[1].map(function (s) {
+        return '<span class="chip" onclick="pickLineBatch(' + i + ',\'' + esc(s.b.no) + '\',\'' + x[0] + '\',\'' + s.stage + '\')">' +
+          esc(rocShow(s.date)) + '　' + esc(s.spec) + '吋　' + s.stage + '　剩 ' + fmt(availFor(s, l)) + '　<small>床位 ' + esc(s.b.beds || '待填') + '</small></span>';
+      }).join('') + '</div>';
+    }).join('');
+}
+function pickLineBatch(i, no, area, stage) {
+  var l = ORDER.lines[i], st = STOCK.filter(function (x) { return String(x.b.no) === String(no) && x.stage === stage; })[0] || findStock(no);
+  if (area !== orderArea()) {
+    if (ORDER.no) { alert('這張單已經存過，不能換成' + area + '出貨單。請另開一張' + area + '出貨單。'); return; }
+    if (ORDER.lines.some(function (x) { return x !== l && x.batch; })) { alert('這批苗在' + area + '，但這張單其他品項是' + orderArea() + '的。\n一張單只能出一區，請另開一張' + area + '出貨單。'); return; }
+    ORDER.area = area; localStorage.setItem('orchidArea', area);
+    setBatch(l, st); l.dateText = rocShow(l.repotDate);
+    renderOrder();
+    toast('這批在' + area + '，已換成「' + area + '出貨」', 3500);
+    return;
+  }
+  setBatch(l, st); l.dateText = rocShow(l.repotDate); renderLines();
 }
 function lineInfo() {
   var tq = 0, ta = 0;
