@@ -591,6 +591,7 @@ function renderOrder() {
       var on = orderArea() === a;
       return '<span class="chip' + (on ? ' on' : '') + '" style="font-size:18px;padding:8px 18px' + (o.no && !on ? ';opacity:.35' : '') + '" onclick="setOrderArea(\'' + a + '\')">' + a + '出貨</span>';
     }).join('') + '<span class="hint">　' + (orderArea() === 'B區' ? 'B區的單號 B 開頭，只扣 B區（床位 B 開頭）的苗' : '只扣 K區的苗') + '</span></div>' +
+    '<div id="tplBar" class="card" style="padding:8px 12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:16px"></div>' +
     '<p class="hint" style="margin-top:-6px">黃色格子直接打。按 Enter 跳下一格。品名＋換盆日期打好，系統自動找到那一批、帶規格和上次的單價。</p>' +
     '<div class="sheetwrap"><div class="form" id="oform" style="zoom:1"><div class="tbox">' + esc(setting('公司地址')) + ' <b>' + esc(setting('公司電話(粗體)')) + '</b></div><table>' + W +
     '<tr' + H(24.75) + '><td colspan="10" class="c b" style="font-size:17pt">' + esc(setting('公司名稱', '大林鎮花卉產銷班第三班')) + '</td></tr>' +
@@ -626,6 +627,7 @@ function renderOrder() {
     '<div class="bar"><button class="btn" onclick="saveOrder(false)">💾 只存檔，先不印</button><button class="btn" onclick="ORDER=null;go(\'home\')">取消</button></div>';
   $('app').innerHTML = h;
   renderLines();
+  tplBar();
   setTimeout(function () { var f = o.customer ? $('lp0') : $('o_customer'); if (f && !o.no) f.focus(); }, 30);
 }
 function firstEmptyLine() { for (var i = 0; i < ORDER.lines.length; i++) if (!ORDER.lines[i].product) return i; return ORDER.lines.length - 1; }
@@ -654,25 +656,60 @@ function pickCustomer(v) {
     ORDER.lines.forEach(function (l) { l.batch = ''; l.stage = ''; });
     if (!ORDER.no && ORDER.area !== 'B區') setOrderArea('B區'); else renderLines();
   }
-  if (isTplCust(v)) applyTemplate(v);
+  if (tplOf(v)) applyTemplate(v);
+  tplBar();
 }
-/* 專屬出貨單：選到這些客戶，直接照他上一張單帶好品名、規格、單價、備註、出貨區（數量空白自己打；沒打的印 0，不擋存檔、不扣庫存） */
-var TPL_CUSTS = ['雲凌蘭園'];
-function isTplCust(v) { return TPL_CUSTS.indexOf(String(v || '').trim()) >= 0; }
-function applyTemplate(v) {
-  if (ORDER.no) return;   // 舊單修改不動
-  if (ORDER.lines.some(function (l) { return String(l.product || '').trim() || num(l.qty); }) && !confirm('要用「' + v + '」的專屬出貨單，把下面已經打的品項換掉嗎？')) return;
+/* 客戶範本：開單時按「存成範本」，以後選到這個客戶就自動帶品名、規格、單價、備註、出貨區（數量空白自己打）
+   雲凌蘭園還沒存範本前，照他最近一張單帶 */
+var TPL_OLD = ['雲凌蘭園'];
+function tplOf(v) {
+  v = String(v || '').trim(); if (!v) return null;
+  var t = (DATA.tpls || {})[v]; if (t) return t;
+  if (TPL_OLD.indexOf(v) < 0) return null;
   var last = DATA.orders.filter(function (o) { return String(o.customer).trim() === v && o.void !== '是'; })
     .sort(function (a, b) { return String(rocDate(b.date)).localeCompare(String(rocDate(a.date))) || String(b.no).localeCompare(String(a.no)); })[0];
-  if (!last) return;
-  var ls = DATA.lines.filter(function (l) { return String(l.no) === String(last.no); }).sort(function (a, b) { return num(a.seq) - num(b.seq); });
-  ORDER.lines = ls.map(function (l) { return { product: l.product, spec: l.spec, price: l.price, priceManual: true, qty: '', repotDate: '', dateText: '', batch: '', stage: '' }; });
+  if (!last) return null;
+  return { area: isBOrder(last) ? 'B區' : 'K區', note: last.note || '', nostock: true, from: last.date,
+    lines: DATA.lines.filter(function (l) { return String(l.no) === String(last.no); }).sort(function (a, b) { return num(a.seq) - num(b.seq); })
+      .map(function (l) { return { product: l.product, spec: l.spec, price: l.price }; }) };
+}
+function isTplCust(v) { var t = tplOf(v); return !!(t && t.nostock); }   // 不扣庫存的範本（開花株、端盤）：沒打數量的印 0
+function applyTemplate(v, force) {
+  var t = tplOf(v);
+  if (!t || ORDER.no) return;   // 舊單修改不動
+  if (ORDER.lines.some(function (l) { return String(l.product || '').trim() || num(l.qty); }) && !confirm('要帶入「' + v + '」的範本，把下面已經打的品項換掉嗎？')) return;
+  ORDER.lines = t.lines.map(function (l) { return { product: l.product, spec: l.spec, price: l.price, priceManual: l.price !== '' && l.price != null, qty: '', repotDate: '', dateText: '', batch: '', stage: '' }; });
   while (ORDER.lines.length < 8) ORDER.lines.push({});
-  ORDER.note = last.note || '';
-  ORDER.area = isBOrder(last) ? 'B區' : 'K區';
+  ORDER.note = t.note || '';
+  ORDER.area = t.area === 'B區' ? 'B區' : 'K區';
   localStorage.setItem('orchidArea', ORDER.area);
   renderOrder();
-  toast('已帶入' + v + '的專屬出貨單（照 ' + rocShow(last.date) + ' 那張），數量自己打', 4000);
+  toast('已帶入「' + v + '」的範本，數量自己打' + (t.nostock ? '' : '，要扣庫存的品項請打換盆日期'), 4000);
+}
+function tplBar() {
+  var b = $('tplBar'); if (!b || !ORDER) return;
+  var v = String(ORDER.customer || '').trim(), t = (DATA.tpls || {})[v];
+  if (!v || !DATA.customers.some(function (c) { return c.name === v; })) { b.innerHTML = '<span class="hint">客戶範本：先選客戶，品項打好後可以存成這位客戶的範本，下次選他就自動帶入</span>'; return; }
+  b.innerHTML = '<b>' + esc(v) + ' 的範本：</b>' + (t ? '<span class="hint">已存（' + t.lines.length + ' 項）</span> ' : tplOf(v) ? '<span class="hint">還沒存（目前照他上一張單帶）</span> ' : '<span class="hint">還沒存</span> ') +
+    (!ORDER.no && tplOf(v) ? '<button class="btn small" onclick="applyTemplate(ORDER.customer)">📄 帶入範本</button> ' : '') +
+    '<button class="btn small" onclick="saveTpl()">💾 ' + (t ? '用目前內容更新範本' : '把目前內容存成範本') + '</button> ' +
+    (t ? '<button class="btn small red" onclick="delTpl()">🗑 刪除範本</button>' : '');
+}
+function saveTpl() {
+  var v = String(ORDER.customer || '').trim();
+  var ls = ORDER.lines.filter(function (l) { return String(l.product || '').trim(); });
+  if (!ls.length) { alert('下面還沒有品項，先打品名、規格、單價再存'); return; }
+  var nostock = !ls.some(function (l) { return l.batch; });
+  if (!confirm('把下面這些存成「' + v + '」的範本？\n\n' + ls.map(function (l) { return '・' + l.product + (l.spec ? ' ' + l.spec : '') + '　單價 ' + (l.price === '' || l.price == null ? '（空白）' : l.price); }).join('\n') +
+    '\n\n出貨區：' + orderArea() + (ORDER.note ? '\n備註：' + ORDER.note.replace(/\n/g, '、') : '') + '\n\n數量不會存，每次自己打。' +
+    (nostock ? '\n（這些品項都沒對到批次，當作「不扣庫存」的範本，沒打數量的那行印 0）' : '\n（要扣庫存的品項，開單時打換盆日期對到那一批）'))) return;
+  var x = { area: orderArea(), note: ORDER.note || '', nostock: nostock, lines: ls.map(function (l) { return { product: l.product, spec: l.spec || '', price: l.price }; }) };
+  call('apiSaveTpl', v, JSON.stringify(x)).then(function (j) { DATA.tpls = JSON.parse(j).r || {}; tplBar(); toast('「' + v + '」的範本已存好'); }, function (e) { alert('存範本失敗：' + (e && e.message || e)); });
+}
+function delTpl() {
+  var v = String(ORDER.customer || '').trim();
+  if (!confirm('刪除「' + v + '」的範本？（已經開的出貨單不受影響）')) return;
+  call('apiSaveTpl', v, '').then(function (j) { DATA.tpls = JSON.parse(j).r || {}; tplBar(); toast('已刪除「' + v + '」的範本'); }, function (e) { alert('刪除失敗：' + (e && e.message || e)); });
 }
 /* 出貨單上：按 Enter 跳下一格 */
 document.addEventListener('keydown', function (e) {
@@ -824,7 +861,7 @@ function showMatch(i) {
   if ($('lrow' + i)) $('lrow' + i).style.display = l.product ? '' : 'none';
   if ($('lnone')) $('lnone').style.display = ORDER.lines.some(function (x) { return x.product; }) ? 'none' : '';
   if (!l.product) { el.innerHTML = ''; return; }
-  if (isTplCust(ORDER.customer) && !l.batch) { el.innerHTML = '<span class="hint">' + esc(ORDER.customer) + ' 專屬出貨單：不扣庫存</span>'; return; }
+  if (isTplCust(ORDER.customer) && !l.batch) { el.innerHTML = '<span class="hint">' + esc(ORDER.customer) + ' 範本：不扣庫存</span>'; return; }
   if (AREA_HINT[i] && !l.batch) { el.innerHTML = '<span class="warn">⚠ ' + esc(AREA_HINT[i]) + '</span>'; return; }
   if (isB4OutCust(ORDER.customer)) { el.innerHTML = '<span class="ok">🌸 從 B4 出：</span><span class="hint">只扣 B4 帳本的總量，不扣 K區／B區的批次</span>'; return; }
   var c;
@@ -913,7 +950,8 @@ function saveOrder(andPrint) {
   o.date = rocShow(o.date);
   if (!/^\d+\/\d\d\/\d\d$/.test(o.date)) { alert('出貨日期看不懂，請打像 115/12/10 或 1151210'); return; }
   if (!o.customer) { alert('請選客戶'); return; }
-  var lines = o.lines.filter(function (l) { return l.product || num(l.qty); });
+  var tplNo0 = tplOf(o.customer) && !isTplCust(o.customer);   // 扣庫存的範本：沒打數量的品項不存
+  var lines = o.lines.filter(function (l) { return (l.product || num(l.qty)) && !(tplNo0 && l.product && !num(l.qty) && !l.batch); });
   if (!lines.length) { alert('至少要有一個品項'); return; }
   for (var i = 0; i < lines.length; i++) {
     if (!lines[i].product) { alert('第 ' + (i + 1) + ' 項還沒打品名'); return; }
