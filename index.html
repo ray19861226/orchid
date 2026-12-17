@@ -597,7 +597,7 @@ function renderOrder() {
     '<tr' + H(24.75) + '><td colspan="2"></td><td></td><td colspan="2" class="r b" style="font-size:17pt;white-space:nowrap">' + (isBOrder(o) ? 'B區' : '') + '出&nbsp;&nbsp;&nbsp;貨&nbsp;&nbsp;&nbsp;單</td><td colspan="5"></td></tr>' +
     '<tr' + H(16.5) + '><td colspan="10"></td></tr><tr' + H(9.75) + '><td colspan="10"></td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">出貨日期</span>︰</td><td colspan="3">' + F('date', ' data-nx="o_customer" inputmode="numeric" onblur="this.value=rocShow(this.value);ORDER.date=this.value"') + '</td><td></td><td class="kai labR"><span class="lab">出貨單號</span>︰</td><td colspan="4" class="l">' + (o.no ? esc(o.no) : '<span style="color:#999">（存檔自動編號）</span>') + '</td></tr>' +
-    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">客戶名稱</span>︰</td><td colspan="4">' + F('customer', ' list="custList" data-nx="lp0" autocomplete="off" onchange="pickCustomer(this.value)" onfocus="custOpen(this)" onblur="custClose(this)"') + '</td><td class="kai labR"><span class="lab">出貨區域</span>︰</td><td colspan="4" class="l" style="padding-left:1.5mm">' + esc(o.area) + '</td></tr>' +
+    '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">客戶名稱</span>︰</td><td colspan="4">' + F('customer', ' list="custList" data-nx="lp0" autocomplete="off" onchange="pickCustomer(this.value)"' + DL + '') + '</td><td class="kai labR"><span class="lab">出貨區域</span>︰</td><td colspan="4" class="l" style="padding-left:1.5mm">' + esc(o.area) + '</td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">收貨地址</span>︰</td><td colspan="4">' + F('address', ' style="font-size:11pt"') + '</td><td class="kai labR"><span class="lab">幣別</span>︰</td><td colspan="4">' + F('currency') + '</td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">電話</span>︰</td><td colspan="2">' + F('phone') + '</td><td colspan="2">' + F('phone2') + '</td><td class="kai labR"><span class="lab">聯絡人</span>︰</td><td colspan="4">' + F('contact') + '</td></tr>' +
     '<tr' + H(15.95) + '><td class="kai labL"><span class="lab">統一編號</span>︰</td><td colspan="2">' + F('taxId') + '</td><td colspan="2"></td><td class="kai labR"><span class="lab">製表</span>︰</td><td colspan="4">' + F('maker') + '</td></tr>' +
@@ -607,7 +607,7 @@ function renderOrder() {
   for (var i = 0; i < 8; i++) {
     var L = function (k, id, nx, extra) { return '<input class="fi" id="' + id + i + '" data-nx="' + nx + '"' + (extra || '') + '>'; };
     var nxt = i < 7 ? 'lp' + (i + 1) : 'btnPrint';
-    h += '<tr' + H(21) + '><td class="bx" style="padding:0">' + L('product', 'lp', 'ld' + i, ' list="dl_lp" autocomplete="off" oninput="lineEdit(' + i + ',\'product\',this.value)" onchange="lineEdit(' + i + ',\'product\',this.value,true)"') + '</td>' +
+    h += '<tr' + H(21) + '><td class="bx" style="padding:0">' + L('product', 'lp', 'ld' + i, ' list="dl_lp" autocomplete="off" oninput="lineEdit(' + i + ',\'product\',this.value)" onchange="lineEdit(' + i + ',\'product\',this.value,true)"' + DL) + '</td>' +
       '<td class="bx" style="padding:0">' + L('spec', 'ls', 'lq' + i, ' style="text-align:center" oninput="ORDER.lines[' + i + '].spec=this.value"') + '</td>' +
       '<td class="bx" style="padding:0">' + L('qty', 'lq', 'lpr' + i, ' inputmode="numeric" style="text-align:center" oninput="ORDER.lines[' + i + '].qty=this.value;lineInfo()"') + '</td>' +
       '<td class="bx" style="padding:0">' + L('price', 'lpr', nxt, ' inputmode="decimal" style="text-align:center" oninput="ORDER.lines[' + i + '].price=this.value;lineInfo()"') + '</td>' +
@@ -629,11 +629,16 @@ function renderOrder() {
   setTimeout(function () { var f = o.customer ? $('lp0') : $('o_customer'); if (f && !o.no) f.focus(); }, 30);
 }
 function firstEmptyLine() { for (var i = 0; i < ORDER.lines.length; i++) if (!ORDER.lines[i].product) return i; return ORDER.lines.length - 1; }
-/* 客戶欄已經有名字時，下拉只會列出那一個 → 點進去先清空，整份名單才會出來；沒選就放回原本的 */
-function custOpen(el) { if (!el.value) return; el.setAttribute('data-old', el.value); el.placeholder = el.value; el.value = ''; }
-function custClose(el) {
+/* 有下拉清單的格子（客戶、品名）：已經有字時，下拉只會列出那一個 → 點進去、或點 ▼ 時先清空，整份清單才會出來；沒選就放回原本的 */
+var DL = ' onfocus="dlOpen(this)" onmousedown="dlDown(event,this)" onblur="dlClose(this)"';
+function dlOpen(el) { if (!el.value || el.hasAttribute('data-old')) return; el.setAttribute('data-old', el.value); el.placeholder = el.value; el.value = ''; }
+function dlDown(e, el) {   // 已經在格子裡、又點右邊的 ▼：也清空，整份清單出來
+  if (document.activeElement !== el || !el.value) return;
+  if (e.offsetX > el.clientWidth - Math.max(40, el.clientWidth * 0.25)) { el.removeAttribute('data-old'); dlOpen(el); }   // 放回時用現在這個（剛選的）
+}
+function dlClose(el) {
   var old = el.getAttribute('data-old');
-  if (!el.value && old) { el.value = old; ORDER.customer = old; }
+  if (!el.value && old) el.value = old;
   el.removeAttribute('data-old'); el.placeholder = '';
 }
 function pickCustomer(v) {
