@@ -610,7 +610,7 @@ function renderOrder() {
     h += '<tr' + H(21) + '><td class="bx" style="padding:0">' + L('product', 'lp', 'ld' + i, ' list="dl_lp" autocomplete="off" oninput="lineEdit(' + i + ',\'product\',this.value)" onchange="lineEdit(' + i + ',\'product\',this.value,true)"' + DL) + '</td>' +
       '<td class="bx" style="padding:0">' + L('spec', 'ls', 'lq' + i, ' style="text-align:center" oninput="ORDER.lines[' + i + '].spec=this.value"') + '</td>' +
       '<td class="bx" style="padding:0">' + L('qty', 'lq', 'lpr' + i, ' inputmode="numeric" style="text-align:center" oninput="ORDER.lines[' + i + '].qty=this.value;lineInfo()"') + '</td>' +
-      '<td class="bx" style="padding:0">' + L('price', 'lpr', nxt, ' inputmode="decimal" style="text-align:center" oninput="ORDER.lines[' + i + '].price=this.value;lineInfo()"') + '</td>' +
+      '<td class="bx" style="padding:0">' + L('price', 'lpr', nxt, ' inputmode="decimal" style="text-align:center" oninput="ORDER.lines[' + i + '].price=this.value;ORDER.lines[' + i + '].priceManual=this.value!==\'\';lineInfo()"') + '</td>' +
       '<td class="bx nl c" id="amt' + i + '" style="font-size:13pt"></td>' +
       '<td class="bx" style="padding:0">' + L('date', 'ld', 'lq' + i, ' inputmode="numeric" oninput="lineEdit(' + i + ',\'date\',this.value)" onblur="if(rocDate(this.value))this.value=rocShow(this.value)"') + '</td><td class="bx"></td>' +
       (i === 0 ? '<td rowspan="8" class="bx" style="padding:0;vertical-align:top"><textarea class="fi" id="o_note" style="height:' + (8 * 21 * 0.35278).toFixed(1) + 'mm;resize:none;font-size:11pt" oninput="ORDER.note=this.value">' + esc(o.note) + '</textarea></td>' : '') +
@@ -649,6 +649,7 @@ function pickCustomer(v) {
   if (c.contact) ORDER.contact = c.contact;
   // 出貨區域＝這張單是哪一區出的（上面選 K區／B區），不跟著客戶變
   ['address', 'phone', 'taxId', 'contact'].forEach(function (k) { if ($('o_' + k)) $('o_' + k).value = ORDER[k] || ''; });
+  refreshPrices();
   if (isB4OutCust(v)) {   // 從 B4 出到 L區：只扣 B4 帳本，不扣批次；B4 在 B區
     ORDER.lines.forEach(function (l) { l.batch = ''; l.stage = ''; });
     if (!ORDER.no && ORDER.area !== 'B區') setOrderArea('B區'); else renderLines();
@@ -717,24 +718,40 @@ function candidatesFor(l) {
 }
 function setBatch(l, s) {
   l.batch = s.b.no; l.stage = s.stage; l.product = s.b.product; l.spec = s.spec; l.repotDate = s.date;
-  if (!l.price) {   // 帶入這個品名上次的單價
-    var last = DATA.lines.filter(function (x) { return x.product === l.product && num(x.price); }).sort(function (a, b) { return num(b.no) - num(a.no); })[0];
-    if (last) l.price = last.price;
-  }
+  autoPrice(l);
+}
+/* 單價：沒自己打過的，跟著品名（和客戶）帶上次的單價；同一個客戶買過這個品名就用那次的，沒有就用這個品名最近一次的 */
+function lastPrice(product, customer) {
+  var od = {}; DATA.orders.forEach(function (o) { if (o.void !== '是') od[String(o.no)] = o; });
+  var ls = DATA.lines.filter(function (x) { return x.product === product && num(x.price) && od[String(x.no)]; })
+    .sort(function (a, b) { var A = od[String(a.no)], B = od[String(b.no)]; return String(rocDate(B.date)).localeCompare(String(rocDate(A.date))) || String(b.no).localeCompare(String(a.no)); });
+  var mine = ls.filter(function (x) { return String(od[String(x.no)].customer || '').trim() === String(customer || '').trim(); })[0];
+  return (mine || ls[0] || {}).price;
+}
+function autoPrice(l) {
+  if (l.priceManual && l.price !== '' && l.price !== undefined) return;
+  var p = l.product ? lastPrice(l.product, ORDER && ORDER.customer) : undefined;
+  l.price = p === undefined ? '' : p;
+}
+function refreshPrices() {   // 換客戶、換品名後，把沒自己打過的單價更新到畫面
+  (ORDER.lines || []).forEach(function (l, i) { autoPrice(l); var e = $('lpr' + i); if (e && l.product) e.value = l.price === undefined ? '' : l.price; });
+  if (typeof lineInfo === 'function') lineInfo();
 }
 function lineEdit(i, k, v, commit) {
   var l = ORDER.lines[i];
   if (k === 'product') l.product = v; else { l.dateText = v; }
   l.batch = ''; l.stage = '';
   l.repotDate = rocDate(l.dateText) || '';
-  if (isB4OutCust(ORDER.customer)) { showMatch(i); lineInfo(); return; }   // 從 B4 出：不找批次
+  if (isB4OutCust(ORDER.customer)) { if (k === 'product') { autoPrice(l); $('lpr' + i).value = l.price === undefined ? '' : l.price; } showMatch(i); lineInfo(); return; }   // 從 B4 出：不找批次
   var c = candidatesFor(l), withStock = c.filter(function (s) { return availFor(s, l) > 0; }).sort(function (a, b) { return availFor(b, l) - availFor(a, l); });
   // 只打品名、日期空白：這個品名只有一批有庫存 → 自動帶入日期
   if (!String(l.dateText || '').trim() && commit && withStock.length === 1) {
     l.dateText = rocShow(withStock[0].date); $('ld' + i).value = l.dateText; c = withStock;
   }
   if (String(l.dateText || '').trim() && c.length) setBatch(l, withStock[0] || c[0]);
-  if (l.batch) { $('ls' + i).value = l.spec; $('lpr' + i).value = l.price === undefined ? '' : l.price; }
+  if (k === 'product') autoPrice(l);   // 換品名：單價跟著換（自己打過的不動）
+  if (l.batch) $('ls' + i).value = l.spec;
+  $('lpr' + i).value = l.price === undefined ? '' : l.price;
   showMatch(i); lineInfo();
 }
 function showMatch(i) {
