@@ -647,10 +647,10 @@ function pickCustomer(v) {
   ORDER.customer = v;
   var c = DATA.customers.filter(function (x) { return x.name === v; })[0];
   if (!c) return;
-  ORDER.address = c.address; ORDER.phone = c.phone; ORDER.taxId = c.taxId;
+  ORDER.address = c.address; ORDER.phone = c.phone; ORDER.phone2 = c.phone2 || ''; ORDER.taxId = c.taxId;
   if (c.contact) ORDER.contact = c.contact;
   // 出貨區域＝這張單是哪一區出的（上面選 K區／B區），不跟著客戶變
-  ['address', 'phone', 'taxId', 'contact'].forEach(function (k) { if ($('o_' + k)) $('o_' + k).value = ORDER[k] || ''; });
+  ['address', 'phone', 'phone2', 'taxId', 'contact'].forEach(function (k) { if ($('o_' + k)) $('o_' + k).value = ORDER[k] || ''; });
   refreshPrices();
   if (isB4OutCust(v)) {   // 從 B4 出到 L區：只扣 B4 帳本，不扣批次；B4 在 B區
     ORDER.lines.forEach(function (l) { l.batch = ''; l.stage = ''; });
@@ -1871,15 +1871,15 @@ function viewCustomers() {
   $('app').innerHTML = '<h2>客戶</h2><div class="bar"><button class="btn pri" onclick="go(\'customer\')">＋ 新增客戶</button></div><div class="card" style="padding:0 8px">' +
     DATA.customers.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (c) {
       var nm = JSON.stringify(c.name).replace(/"/g, '&quot;');
-      return '<div class="item" onclick="go(\'customer\',' + nm + ')"><div class="main"><b>' + esc(c.name) + '</b><div class="hint">' + esc(c.address) + '　' + esc(c.phone) + '</div></div>' +
+      return '<div class="item" onclick="go(\'customer\',' + nm + ')"><div class="main"><b>' + esc(c.name) + '</b><div class="hint">' + esc(c.address) + '　' + esc(c.phone) + (c.phone2 ? '　' + esc(c.phone2) : '') + '</div></div>' +
         '<button class="btn small red" style="padding:4px 12px;font-size:15px" onclick="event.stopPropagation();deleteCust(' + nm + ')">🗑 刪除</button></div>';
     }).join('') + '</div>';
 }
 var CF = null;
 function viewCustomer(name) {
-  CF = name ? JSON.parse(JSON.stringify(DATA.customers.filter(function (c) { return c.name === name; })[0])) : { name: '', address: '', phone: '', contact: setting('聯絡人'), taxId: '', area: setting('出貨區域'), note: '' };
+  CF = name ? JSON.parse(JSON.stringify(DATA.customers.filter(function (c) { return c.name === name; })[0])) : { name: '', address: '', phone: '', phone2: '', contact: setting('聯絡人'), taxId: '', area: setting('出貨區域'), note: '' };
   var f = function (k, t) { return '<div><label>' + t + '</label><input value="' + esc(CF[k]) + '" oninput="CF.' + k + '=this.value"></div>'; };
-  $('app').innerHTML = '<h2>' + (name ? '修改客戶' : '新增客戶') + '</h2><div class="card"><div class="row">' + f('name', '客戶名稱') + f('phone', '電話') + '</div><div class="row">' + f('address', '收貨地址') + '</div><div class="row">' +
+  $('app').innerHTML = '<h2>' + (name ? '修改客戶' : '新增客戶') + '</h2><div class="card"><div class="row">' + f('name', '客戶名稱') + f('phone', '電話') + f('phone2', '電話旁人名（印在出貨單電話後面）') + '</div><div class="row">' + f('address', '收貨地址') + '</div><div class="row">' +
     f('contact', '聯絡人') + f('taxId', '統一編號') + f('area', '出貨區域') + f('note', '備註') + '</div></div>' +
     '<button class="btn pri big" onclick="saveCust(' + (name ? JSON.stringify(name).replace(/"/g, '&quot;') : 'null') + ')">💾 儲存</button><div class="bar"><button class="btn" onclick="go(\'customers\')">取消</button>' +
     (name ? '<button class="btn red" style="margin-left:auto" onclick="deleteCust(' + JSON.stringify(name).replace(/"/g, '&quot;') + ')">🗑 刪除這個客戶</button>' : '') + '</div>';
