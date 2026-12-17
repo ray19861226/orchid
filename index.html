@@ -405,7 +405,7 @@ function fitGrid() {
   t.style.zoom = 1;
   var z = Math.max(0.6, Math.min(1, (w.clientWidth - 2) / t.scrollWidth));
   t.style.zoom = z;
-  [].forEach.call(t.querySelectorAll('.bedbox'), autoH);
+  autoHAll(t.querySelectorAll('.bedbox'));
 }
 applyZoom();
 function start() {
@@ -1451,7 +1451,6 @@ function renderStock() {
         '<td style="white-space:normal">' + noteBox(no, V(x, 'note', b.note || '')) + '</td>' +
         '<td id="bkres' + esc(no) + '" style="white-space:normal;min-width:120px">' + bulkResult(s) + '</td></tr>';
     }).join('') + '<tr id="selFoot" style="display:none"></tr></table></div>' + (rows.length > 400 ? '<p class="hint">只顯示前 400 批，請用上面的條件縮小範圍。</p>' : rows.length ? '' : '<p class="hint">沒有符合的批次</p>');
-  [].forEach.call(document.querySelectorAll('#s_list .bedbox'), autoH);   // 床位、備註都會自動長高
   fitGrid();
   var shown = {}; rows.slice(0, 400).forEach(function (x) { shown[x.b.no] = 1; });
   Object.keys(SEL).forEach(function (k) { if (!shown[k]) delete SEL[k]; });   // 換了篩選條件，看不到的就不算勾
@@ -1474,6 +1473,13 @@ function noteBox(no, v) {
   return '<textarea data-k="note" rows="1" class="bedbox" style="text-align:left;min-width:170px" placeholder="打字" oninput="autoH(this);bulkSet(\'' + esc(no) + '\',\'note\',this.value)">' + esc(v) + '</textarea>';
 }
 function autoH(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
+/* 很多格一起長高：先全部設 auto、再一次量、最後一次寫（不要一格一格量，瀏覽器會重排幾百次） */
+function autoHAll(els) {
+  els = [].slice.call(els);
+  els.forEach(function (el) { el.style.height = 'auto'; });
+  var hs = els.map(function (el) { return el.scrollHeight; });
+  els.forEach(function (el, i) { el.style.height = hs[i] + 2 + 'px'; });
+}
 /* 這一批在表格裡改了什麼（只算有改的） */
 function bulkDiff(no) {
   var x = BULK[no] || {}, s = findStock(no), d = {};
