@@ -203,13 +203,19 @@ function calcValue(stock, prices, today, fix) {
   t.total = t.self + t.toll;
   return { rows: rows, total: t };
 }
-function addB4Value(t, b4) {
-  if (!b4 || !b4.on) return t;
-  var v = b4.tot.value, q = Math.max(b4.tot.left, 0);
+function addB4Value(t, b4, man) {   // man：老闆自己打的數量，有打就用它，不用帳本算的
+  if (!man && (!b4 || !b4.on)) return t;
+  var v = man ? man.value : b4.tot.value, q = man ? man.qty : Math.max(b4.tot.left, 0);
   t.b4 = v; t.b4Qty = q;
   t.self += v; t.selfQty += q; t.total += v;
   t.area['B區'].value += v; t.area['B區'].qty += q;
   return t;
+}
+function b4Pick(book, key) {
+  var k = Object.keys(book || {}).filter(function (x) { return x <= key; }).sort().pop();
+  if (!k) return null;
+  var e = book[k], a = num(e.m0), b = num(e.m1), c = num(e.m2);
+  return { month: k, m0: a, m1: b, m2: c, qty: a + b + c, value: a * 37 + b * 42 + c * 47, at: e.at || '' };
 }
 function areaOf(b) {
   if (b && /^[KB]區$/.test(String(b.area || ''))) return b.area;   // 從 K區轉過去、床位還沒填的，直接記著是 B區
@@ -310,9 +316,41 @@ function setB(j) {
   B.stock = calcStock(B.d);
   VAL = calcValue(B.stock, B.prices, B.today, B.fix);
   B4 = calcB4(B.d, B.today);
-  addB4Value(VAL.total, B4);   // B4 催梗：進去 37，每滿一個月 +5，最多 47，算在 B區、自購
+  B4M = b4Pick(B.b4m, B.today.slice(0, -3));
+  addB4Value(VAL.total, B4, B4M);   // B4 催梗：37／42／47，算在 B區、自購；老闆有打數量就用打的
 }
-var B4 = null;
+var B4 = null, B4M = null, B4K = '';   // B4K：正在打哪個月
+/* B4 每個月的數量：選月份、打三格、儲存 */
+var B4T = [['m0', '未滿 1 個月', 37], ['m1', '滿 1 個月', 42], ['m2', '滿 2 個月以上', 47]];
+function mName(k) { return k.replace('.', ' 年 ').replace(/ 0(\d)$/, ' $1') + ' 月'; }
+function b4Card() {
+  var now = B.today.slice(0, -3), ms = Object.keys(B.snaps).concat(Object.keys(B.b4m || {}), [now]).filter(function (k, i, a) { return k <= now && a.indexOf(k) === i; }).sort().reverse();
+  if (ms.indexOf(B4K) < 0) B4K = now;
+  var e = (B.b4m || {})[B4K], note = '';
+  if (!e && B4K === now) note = B4M ? '<span class="warn">這個月還沒打，先用 ' + mName(B4M.month) + '的數量算</span>' : B4 && B4.on ? '還沒打，目前用 B4 帳本算的' : '還沒打，目前沒有算 B4';
+  else if (!e) note = '這個月沒有打';
+  else note = '更新 ' + esc(e.at);
+  var bed = 0; VAL.rows.forEach(function (r) { if (/(^|[、,，\s])B-?4/i.test(r.beds)) bed += r.qty; });
+  return '<div class="card flt"><b style="font-size:18px">B4 每個月的數量</b><div class="row" style="align-items:flex-end;margin-top:4px">' +
+    '<div><label>月份</label><select onchange="B4K=this.value;render()">' + ms.map(function (k) { return '<option value="' + k + '"' + (k === B4K ? ' selected' : '') + '>' + mName(k) + '</option>'; }).join('') + '</select></div>' +
+    B4T.map(function (x) { return '<div><label>' + x[1] + '（每株 ' + x[2] + '）</label><input id="b4_' + x[0] + '" inputmode="numeric" placeholder="株數" value="' + (e ? e[x[0]] : '') + '" style="width:140px;text-align:right" oninput="b4Sum()" onkeydown="if(event.key===\'Enter\')saveB4m()"></div>'; }).join('') +
+    '<button class="btn pri" onclick="saveB4m()">💾 儲存</button><span id="b4_sum" style="font-size:18px;font-weight:700"></span></div>' +
+    '<div class="hint" style="margin-top:6px">' + note + '。' + (e && B4 && B4.on && B4K === now ? 'B4 帳本算的是 ' + fmt(B4.tot.left) + ' 株，給你對。' : '') + '</div>' +
+    (bed && B4M ? '<div class="warn" style="margin-top:4px">注意：庫存表裡還有床位在 B4 的苗 ' + fmt(bed) + ' 株，也有算市價。如果上面的數量已經包含它們，會重複算。</div>' : '') + '</div>';
+}
+function b4Val(k) { return $('b4_' + k).value.replace(/[,\s]/g, ''); }
+function b4Sum() {
+  var q = 0, v = 0; B4T.forEach(function (x) { var n = num(b4Val(x[0])); q += n; v += n * x[2]; });
+  $('b4_sum').textContent = q ? fmt(q) + ' 株＝$ ' + fmt(v) : '';
+}
+function saveB4m() {
+  var o = { month: B4K }, bad = false, any = false;
+  B4T.forEach(function (x) { var v = o[x[0]] = b4Val(x[0]); if (v !== '') any = true; if (v !== '' && !/^\d+$/.test(v)) bad = true; });
+  if (bad) return alert('B4 數量要打整數');
+  if (!any && (!(B.b4m || {})[B4K] || !confirm('三格都空白，要刪掉 ' + mName(B4K) + '打的 B4 數量？'))) return;
+  busy(true);
+  boss('b4', JSON.stringify(o)).then(function (j) { busy(false); setB(j); render(); }).catch(function (e) { busy(false); alert(e.message); });
+}
 
 /* ---------- 畫面 ---------- */
 /* 水草、農藥：只打總金額，打完離開格子就存 */
@@ -335,12 +373,13 @@ function render() {
     '<div>苗市價<b>$ ' + fmt(t.total) + '</b><small>' + '有定價的 ' + fmt(t.selfQty + t.tollQty) + ' 株</small></div>' +
     matBox('moss', '水草庫存') + matBox('pest', '農藥庫存') +
     ['K區', 'B區'].map(function (a) { var x = t.area[a]; return '<div>' + a + '<b>$ ' + fmt(x.value) + '</b><small>' + fmt(x.qty) + ' 株（' + (a === 'B區' ? '床位 B 開頭' + (t.b4 ? '，含 B4' : '') : '其他床位') + '）</small></div>'; }).join('') +
-    (B4 && B4.on ? '<div>B4 催梗<b>$ ' + fmt(t.b4 || 0) + '</b><small>' + fmt(t.b4Qty || 0) + ' 株（37 起，每月 +5，最多 47；已算在 B區）</small></div>' : '') +
+    (B4M || B4 && B4.on ? '<div>B4 催梗<b>$ ' + fmt(t.b4 || 0) + '</b><small>' + fmt(t.b4Qty || 0) + ' 株（' + (B4M ? mName(B4M.month) + '打的數量' : 'B4 帳本算的') + '；已算在 B區）</small></div>' : '') +
     '<div>自購<b>$ ' + fmt(t.self) + '</b><small>' + fmt(t.selfQty) + ' 株</small></div>' +
     '<div>代工<b>$ ' + fmt(t.toll) + '</b><small>' + fmt(t.tollQty) + ' 株</small></div>' +
     '<div' + (t.noPrice ? ' style="border-color:#e3a39a"' : '') + '>還沒定價<b' + (t.noPrice ? ' class="warn"' : '') + '>' + fmt(t.noPriceQty) + ' 株</b><small>' + t.noPrice + ' 批（不算進總市價）</small></div></div>' +
-    '<div class="tabs">' + [['list', '每一批市價'], ['price', '價目表'], ['prod', '依品種'], ['snap', '每月變化']].map(function (x) {
+    b4Card() + '<div class="tabs">' + [['list', '每一批市價'], ['price', '價目表'], ['prod', '依品種'], ['snap', '每月變化']].map(function (x) {
       return '<span class="' + (TAB === x[0] ? 'on' : '') + '" onclick="TAB=\'' + x[0] + '\';render()">' + x[1] + '</span>'; }).join('') + '</div><div id="tab"></div>';
+  b4Sum();
   ({ price: tabPrice, prod: tabProd, snap: tabSnap, list: tabList })[TAB]();
 }
 /* 價目表：每一種（階段＋規格＋型態＋客戶）一列，旁邊直接看到目前株數和市價；沒定價的自動列出來 */

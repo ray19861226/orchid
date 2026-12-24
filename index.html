@@ -274,13 +274,19 @@ function calcValue(stock, prices, today, fix) {
   t.total = t.self + t.toll;
   return { rows: rows, total: t };
 }
-function addB4Value(t, b4) {
-  if (!b4 || !b4.on) return t;
-  var v = b4.tot.value, q = Math.max(b4.tot.left, 0);
+function addB4Value(t, b4, man) {   // man：老闆自己打的數量，有打就用它，不用帳本算的
+  if (!man && (!b4 || !b4.on)) return t;
+  var v = man ? man.value : b4.tot.value, q = man ? man.qty : Math.max(b4.tot.left, 0);
   t.b4 = v; t.b4Qty = q;
   t.self += v; t.selfQty += q; t.total += v;
   t.area['B區'].value += v; t.area['B區'].qty += q;
   return t;
+}
+function b4Pick(book, key) {
+  var k = Object.keys(book || {}).filter(function (x) { return x <= key; }).sort().pop();
+  if (!k) return null;
+  var e = book[k], a = num(e.m0), b = num(e.m1), c = num(e.m2);
+  return { month: k, m0: a, m1: b, m2: c, qty: a + b + c, value: a * 37 + b * 42 + c * 47, at: e.at || '' };
 }
 function areaOf(b) {
   if (b && /^[KB]區$/.test(String(b.area || ''))) return b.area;   // 從 K區轉過去、床位還沒填的，直接記著是 B區
